@@ -36,7 +36,7 @@ pub(super) struct Shared<'a, 'i, C> {
     /// How many of the last cells of the tape a draft leaves to the steps.
     pub last: usize,
     pub all: *const [Routines<C>],
-    pub learned: Learned<C>,
+    pub learned: &'a mut Learned<C>,
 }
 
 /// What a program's loops have left behind for later.
@@ -60,7 +60,7 @@ impl<C: Cell> Learned<C> {
 }
 
 impl<'a, 'i, C: Cell> Shared<'a, 'i, C> {
-    pub fn new(program: &'a Program, io: &'a mut Io<'i>, learned: Learned<C>) -> Self {
+    pub fn new(program: &'a Program, io: &'a mut Io<'i>, learned: &'a mut Learned<C>) -> Self {
         Self {
             program,
             io,
@@ -1246,7 +1246,8 @@ pub(super) fn block<C: Cell>(
         carried,
         began: 0,
         ways: [(0, 0); 2],
-        way: (LEFT, 0),
+        // Two different numbers would come from memory that nothing else is in.
+        way: (LEFT, LEFT),
     };
     // SAFETY: as for a nest. There's a last kind that ends the round.
     let done = unsafe { r.fits(block.window) && r.round(|i| *block.kinds.get_unchecked(i)) };

@@ -116,6 +116,7 @@ impl Division {
     }
 
     /// Finds out whether the loop that this source begins with is one of them.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     fn of(source: &[u8]) -> Option<Self> {
         let commands = source.iter().filter(|byte| b"+-<>[].,".contains(byte));
         Self::LOOPS.iter().find_map(|&(text, division)| {

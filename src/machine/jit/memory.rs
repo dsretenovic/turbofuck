@@ -25,6 +25,7 @@ const PRIVATE: c_int = 2;
 
 /// The block of a program that has ended, for the next one. To give it back takes
 /// the system longer than many programs run, and most often it's the last one.
+#[cfg_attr(apple_silicon, unsafe(link_section = "__DATA,__common,zerofill"))]
 static LEFT: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 
 /// One block that fills up from start to end.

@@ -1,5 +1,6 @@
 #![cfg_attr(all(apple_silicon, not(test)), no_main)]
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -36,26 +37,30 @@ fn start(arguments: Vec<OsString>) -> u8 {
         match cli::parse_args(arguments) {
             Ok(CliCommand::Run(file, settings)) => run_file(&file, &settings),
             Ok(CliCommand::Update) => update::run(),
-            Ok(CliCommand::Version) => print(&format!("{}\n", cli::version_text())),
+            Ok(CliCommand::Version) => print_version(),
             Err(stop) => return cli::report(&stop, no_color),
         }
     };
     match result {
         Ok(()) => 0,
-        Err(message) => {
-            for line in message.lines() {
-                eprintln!("turbofuck: {line}");
-            }
-            1
-        }
+        Err(message) => complain(&message),
     }
 }
 
+// What a program rarely needs is in functions that are cold. The compiler keeps
+// them away from the others, so nothing has to load them.
+
 /// A bare `turbofuck` has no program to run, so it shows how to name one. WinGet's
 /// validation starts every new version this way and expects it to succeed.
+#[cold]
 fn print_help_without_program() -> Result<(), String> {
     cli::write_styled(io::stdout(), &cli::help(), false).map_err(|error| error.to_string())?;
     print("\nTo run a program, name its file: turbofuck program.bf\n")
+}
+
+#[cold]
+fn print_version() -> Result<(), String> {
+    print(&format!("{}\n", cli::version_text()))
 }
 
 fn print(text: &str) -> Result<(), String> {
@@ -63,6 +68,15 @@ fn print(text: &str) -> Result<(), String> {
         Err(error) if error.kind() != io::ErrorKind::BrokenPipe => Err(error.to_string()),
         _ => Ok(()),
     }
+}
+
+/// Prints an error message and returns the exit code for it.
+#[cold]
+fn complain(message: &str) -> u8 {
+    for line in message.lines() {
+        eprintln!("turbofuck: {line}");
+    }
+    1
 }
 
 #[cfg(not(unix))]
@@ -123,60 +137,73 @@ fn read(file: &Path) -> io::Result<Vec<u8>> {
         }
     }
     source.truncate(length);
+    // Then what comes next is on the same page of memory, most often.
+    source.shrink_to_fit();
+    Ok(source)
+}
+
+#[cold]
+fn read_standard_input() -> io::Result<Vec<u8>> {
+    let mut source = Vec::new();
+    io::stdin().read_to_end(&mut source)?;
     Ok(source)
 }
 
 /// Runs the program in a file, or says why it couldn't or stopped.
 fn run_file(file: &Path, settings: &Settings) -> Result<(), String> {
-    let standard_input = file.as_os_str() == "-";
-    let source = if standard_input {
-        let mut source = Vec::new();
-        io::stdin().read_to_end(&mut source).map(|_| source)
+    let source = if is_standard_input(file) {
+        read_standard_input()
     } else {
         read(file)
     };
-    // Only messages need it, and most runs have none.
-    let name = || match standard_input {
-        true => "<stdin>".into(),
-        false => file.to_string_lossy(),
-    };
-    let source = source.map_err(|error| format!("can't read {}: {error}", name()))?;
-    let at = |offset| format!("{}:{}", name(), Location::of(&source, offset));
-
-    let program = Program::parse(&source).map_err(|brackets| unmatched(&brackets, at))?;
+    let source = source.map_err(|error| unreadable(file, &error))?;
+    let program =
+        Program::parse(&source).map_err(|brackets| unmatched(&brackets, file, &source))?;
     // The process is about to end, which frees a large program much faster than
     // going through all its parts.
     let mut program = ManuallyDrop::new(program);
-    let stopped = machine::run(
+    machine::run(
         &mut program,
         settings,
         &mut console::input(),
         &mut *console::output(),
-    );
-    match stopped {
-        Ok(()) => Ok(()),
-        Err(Stop::BeforeTape(offset)) => Err(format!(
-            "{}: the pointer moved left of the first cell (--wrap joins the ends of the tape)",
-            at(offset)
-        )),
-        Err(Stop::AfterTape(offset)) => Err(format!(
-            "{}: the pointer moved right of the last cell, number {} (--tape sets how many there are)",
-            at(offset),
-            settings.tape
-        )),
-        // Whoever was reading has seen enough, as `head` has after ten lines.
-        Err(Stop::Output(error)) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        Err(Stop::Output(error)) => Err(format!("can't write the program's output: {error}")),
-        Err(Stop::Input(error)) => Err(format!("can't read the program's input: {error}")),
+    )
+    .or_else(|stop| stopped(stop, file, &source, settings))
+}
+
+fn is_standard_input(file: &Path) -> bool {
+    file.as_os_str() == "-"
+}
+
+/// A place in the source, for messages.
+fn place(file: &Path, source: &[u8], offset: usize) -> String {
+    format!("{}:{}", name(file), Location::of(source, offset))
+}
+
+/// What messages call the source.
+fn name(file: &Path) -> Cow<'_, str> {
+    if is_standard_input(file) {
+        "<stdin>".into()
+    } else {
+        file.to_string_lossy()
     }
 }
 
+#[cold]
+fn unreadable(file: &Path, error: &io::Error) -> String {
+    format!("can't read {}: {error}", name(file))
+}
+
 /// A line for each unmatched bracket, unless there are too many to be useful.
-fn unmatched(brackets: &[Unmatched], at: impl Fn(usize) -> String) -> String {
+#[cold]
+fn unmatched(brackets: &[Unmatched], file: &Path, source: &[u8]) -> String {
     let mut lines: Vec<String> = brackets
         .iter()
         .take(LISTED_BRACKETS)
-        .map(|unmatched| format!("{}: unmatched {}", at(unmatched.offset), unmatched.bracket))
+        .map(|unmatched| {
+            let place = place(file, source, unmatched.offset);
+            format!("{place}: unmatched {}", unmatched.bracket)
+        })
         .collect();
     if brackets.len() > LISTED_BRACKETS {
         lines.push(format!(
@@ -185,4 +212,24 @@ fn unmatched(brackets: &[Unmatched], at: impl Fn(usize) -> String) -> String {
         ));
     }
     lines.join("\n")
+}
+
+/// Says why a program stopped before its end, unless nobody wants to know.
+#[cold]
+fn stopped(stop: Stop, file: &Path, source: &[u8], settings: &Settings) -> Result<(), String> {
+    Err(match stop {
+        Stop::BeforeTape(offset) => format!(
+            "{}: the pointer moved left of the first cell (--wrap joins the ends of the tape)",
+            place(file, source, offset)
+        ),
+        Stop::AfterTape(offset) => format!(
+            "{}: the pointer moved right of the last cell, number {} (--tape sets how many there are)",
+            place(file, source, offset),
+            settings.tape
+        ),
+        // Whoever was reading has seen enough, as `head` has after ten lines.
+        Stop::Output(error) if error.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+        Stop::Output(error) => format!("can't write the program's output: {error}"),
+        Stop::Input(error) => format!("can't read the program's input: {error}"),
+    })
 }

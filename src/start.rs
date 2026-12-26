@@ -51,20 +51,20 @@ extern "C" fn main(count: c_int, arguments: *const *const c_char) -> c_int {
 #[global_allocator]
 static MEMORY: Memory = Memory::new();
 
-/// Defines stand-ins for system functions.
+/// Defines stand-ins for system functions, in one of the program's sections.
 ///
 /// A stand-in jumps to the function whose address its slot holds. The first
 /// time that's `find`, below. It changes only x16 and x17, which any call may
 /// change, so it works for every function, whatever its parameters are.
 macro_rules! look_up_when_called {
-    ($($name:literal)*) => {$(
-        look_up_when_called!($name as "_");
+    ($section:literal: $($name:literal)*) => {$(
+        look_up_when_called!($section, $name as "_");
     )*};
-    ($name:literal as $prefix:literal) => {
+    ($section:literal, $name:literal as $prefix:literal) => {
         global_asm!(
             concat!(".globl ", $prefix, $name),
             concat!(".zerofill __DATA,__common,l_slot_", $name, ",8,3"),
-            ".section __TEXT,__start,regular,pure_instructions",
+            concat!(".section __TEXT,", $section, ",regular,pure_instructions"),
             concat!("l_name_", $name, ": .asciz \"", $name, "\""),
             ".p2align 2",
             concat!($prefix, $name, ":"),
@@ -80,41 +80,50 @@ macro_rules! look_up_when_called {
     };
 }
 
-// A name that nothing calls any more does no harm, and a function missing here
-// only takes its 2 microseconds.
+// Every program calls these.
+look_up_when_called! { "__start": "open" "read" "signal" "write" }
+
+// These are for a draft, and for programs that go on for longer.
 look_up_when_called! {
-    "_NSGetArgc" "_NSGetArgv" "_NSGetEnviron" "_NSGetExecutablePath"
+    "__draft": "clock_gettime" "mmap" "pthread_jit_write_protect_np" "setitimer"
+    "sys_icache_invalidate"
+}
+
+// Hardly any program calls the others. A name that nothing calls any more does no
+// harm, and a function missing here only takes its 2 microseconds.
+look_up_when_called! {
+    "__text": "_NSGetArgc" "_NSGetArgv" "_NSGetEnviron" "_NSGetExecutablePath"
     "_Unwind_Backtrace" "_Unwind_DeleteException" "_Unwind_GetDataRelBase"
     "_Unwind_GetIP" "_Unwind_GetIPInfo" "_Unwind_GetLanguageSpecificData"
     "_Unwind_GetRegionStart" "_Unwind_GetTextRelBase" "_Unwind_RaiseException"
     "_Unwind_Resume" "_Unwind_SetGR" "_Unwind_SetIP" "__error"
     "_dyld_get_image_header" "_dyld_get_image_name" "_dyld_get_image_vmaddr_slide"
     "_dyld_image_count" "_exit" "_tlv_atexit" "abort" "calloc" "chdir"
-    "chroot" "clock_gettime" "close" "closedir" "dirfd" "dispatch_release"
+    "chroot" "close" "closedir" "dirfd" "dispatch_release"
     "dispatch_semaphore_create" "dispatch_semaphore_signal"
     "dispatch_semaphore_wait" "dispatch_time" "dup" "dup2" "execvp" "fcntl" "fork"
     "free" "fstat" "getcwd" "getenv" "ioctl" "isatty" "malloc" "memcmp"
-    "mmap" "mprotect" "munmap" "nanosleep" "open" "opendir"
+    "mprotect" "munmap" "nanosleep" "opendir"
     "pause" "pipe" "poll" "posix_memalign" "posix_spawn_file_actions_adddup2"
     "posix_spawn_file_actions_destroy" "posix_spawn_file_actions_init"
     "posix_spawnattr_destroy" "posix_spawnattr_init" "posix_spawnattr_setflags"
     "posix_spawnattr_setpgroup" "posix_spawnattr_setsigdefault" "posix_spawnp"
     "pthread_attr_destroy" "pthread_attr_init" "pthread_attr_setstacksize"
     "pthread_create" "pthread_detach" "pthread_get_stackaddr_np"
-    "pthread_get_stacksize_np" "pthread_jit_write_protect_np"
+    "pthread_get_stacksize_np"
     "pthread_mutex_destroy" "pthread_mutex_init"
     "pthread_mutex_lock" "pthread_mutex_trylock" "pthread_mutex_unlock"
     "pthread_mutexattr_destroy" "pthread_mutexattr_init" "pthread_mutexattr_settype"
-    "pthread_self" "pthread_setname_np" "pthread_threadid_np" "read" "readdir"
+    "pthread_self" "pthread_setname_np" "pthread_threadid_np" "readdir"
     "readv" "realloc" "realpath$DARWIN_EXTSN" "sched_yield" "setgid" "setgroups"
-    "setitimer" "setpgid" "setsid" "setuid" "sigaction" "sigaddset" "sigaltstack"
-    "sigemptyset" "signal" "strerror_r" "strlen" "sys_icache_invalidate"
-    "sysconf" "waitpid" "write" "writev"
+    "setpgid" "setsid" "setuid" "sigaction" "sigaddset" "sigaltstack"
+    "sigemptyset" "strerror_r" "strlen"
+    "sysconf" "waitpid" "writev"
 }
 
 // For more bytes than `bytes` copies or sets by itself.
-look_up_when_called!("memmove" as "_system_");
-look_up_when_called!("memset" as "_system_");
+look_up_when_called!("__start", "memmove" as "_system_");
+look_up_when_called!("__start", "memset" as "_system_");
 
 // `find` gets the function's name in x16 and its slot in x17. It keeps every
 // register that can hold an argument, asks the system for the function's
@@ -137,7 +146,9 @@ global_asm!(
     "stp q6, q7, [sp, #-32]!",
     "mov x0, #-1",
     "mov x1, x16",
-    "bl _dlsym",
+    "adrp x16, _dlsym@GOTPAGE",
+    "ldr x16, [x16, _dlsym@GOTPAGEOFF]",
+    "blr x16",
     "cbz x0, 1f",
     "mov x16, x0",
     "ldp q6, q7, [sp], #32",

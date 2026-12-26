@@ -15,8 +15,12 @@ fn main() {
         return;
     }
     // Functions that nearly every program needs go in a section of their own
-    // there, `__start`, so they share a few pages.
+    // there, `__start`, so they share a few pages. So do the ones for a draft, in
+    // `__draft`.
     println!("cargo::rustc-cfg=apple_silicon");
+    for section in ["__start", "__draft"] {
+        println!("cargo::rustc-link-arg-bins=-Wl,-sectalign,__TEXT,{section},0x4000");
+    }
     // Constants with addresses would get a part of the memory that nothing can
     // change once macOS has adjusted them. To set that up takes 25 microseconds.
     println!("cargo::rustc-link-arg-bins=-Wl,-no_data_const");

@@ -222,7 +222,7 @@ impl<'a> Assembler<'a> {
 
     /// A load or store of the cell at this distance. Both numbers say which:
     /// they're the instructions for distances to the right and to the left.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     fn access(&mut self, right: u32, left: u32, value: u32, at: i32) {
         let size = self.scale << 30;
         let bytes = self.bytes(at);
@@ -252,7 +252,7 @@ impl<'a> Assembler<'a> {
         self.access(0x3900_0000, 0x3800_0000, A, at);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn store_number(&mut self, number: u32, at: i32) {
         let value = if number == 0 { ZERO } else { A };
         if number != 0 {
@@ -269,7 +269,7 @@ impl<'a> Assembler<'a> {
         self.with(0x2a00_03e0, to.0.into(), 0, from.0.into());
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     fn sum(&mut self, to: u32, from: u32, plus: u32) {
         let plus = self.signed(plus);
         let (instruction, size) = if plus < 0 {
@@ -313,7 +313,7 @@ impl<'a> Assembler<'a> {
         self.product(to, ZERO, from, times);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     fn product(&mut self, to: Register, sum: u32, from: Register, times: u32) {
         let times = self.signed(times);
         let (to, from, size) = (to.0.into(), from.0.into(), times.unsigned_abs());
@@ -539,6 +539,7 @@ impl Assembler<'_> {
     }
 
     /// Looks at a cell. The jump is taken if it has this value.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn look_for(&mut self, value: u32, at: i32) -> Jump {
         self.access(0x3940_0000, 0x3840_0000, A, at);
         if value <= PART {
@@ -560,7 +561,7 @@ impl Assembler<'_> {
     /// Jumps if a cell at one of these distances isn't on the tape, or the other
     /// way round only if both are. Nothing instead of a distance means that it
     /// surely is.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn check(&mut self, left: Option<i32>, right: Option<i32>, outside: bool) -> Option<Jump> {
         let mut place = |distance: i32, spare: u32| {
             if distance == 0 {
@@ -712,7 +713,7 @@ impl Assembler<'_> {
 
     /// Goes to a place that ends with [`Assembler::finish`], so the engine also
     /// gets this number.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn leave_with(&mut self, number: u32, place: usize) {
         self.number(1, number);
         let jump = self.jump();
@@ -835,6 +836,7 @@ impl Assembler<'_> {
 
     /// Calls a function with what's shared, the pointer and the number that has
     /// just been passed.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn call_with_number(&mut self, function: usize) {
         self.with(0xaa00_03e0, 0, 0, SHARED);
         self.with(0xaa00_03e0, 1, 0, POINTER);
@@ -850,7 +852,7 @@ impl Assembler<'_> {
     /// Lets a function move the pointer. It gets the place, how far to go at
     /// once, in cells, both ends of the tape and the value to look for. The code
     /// itself may leave out that many of the last cells.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn call_to_travel(&mut self, function: usize, by: i32, wanted: u32, last: i32) {
         self.with(0xaa00_03e0, 0, 0, POINTER);
         self.number(1, by as u32);
@@ -981,6 +983,7 @@ impl Assembler<'_> {
     }
 
     /// Runs a function and then restores the registers that it can change.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn keep_registers(&mut self) {
         // stp x29, x30, [sp, #-128]!, and then x2 to x15.
         self.emit(0xa9b8_7bfd);

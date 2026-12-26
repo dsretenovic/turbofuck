@@ -76,23 +76,24 @@ pub(super) struct Parser<'a, const OFFSETS: bool> {
 impl<'a, const OFFSETS: bool> Parser<'a, OFFSETS> {
     pub fn new(source: &'a [u8]) -> Self {
         Self {
-            program: Program {
-                source,
-                // Room for a large program only takes memory once it's used.
-                steps: Vec::with_capacity(source.len().min(1 << 22)),
-                ..Program::default()
-            },
             // Most programs never need more, and to grow takes code from
             // somewhere else.
             open: Vec::with_capacity(64),
-            moved: 0,
-            moving: (0, 0),
-            unmatched: Vec::new(),
             transfer: Transfer {
                 adds: Vec::with_capacity(16),
                 sets: Vec::with_capacity(16),
                 ..Transfer::default()
             },
+            program: Program {
+                source,
+                transfers: Vec::with_capacity(16),
+                // Room for a large program only takes memory once it's used.
+                steps: Vec::with_capacity(source.len().min(1 << 22)),
+                ..Program::default()
+            },
+            moved: 0,
+            moving: (0, 0),
+            unmatched: Vec::new(),
             offsets: Vec::new(),
             offset: 0,
         }
@@ -111,6 +112,7 @@ impl<'a, const OFFSETS: bool> Parser<'a, OFFSETS> {
         if last.kind > Kind::Nothing {
             self.push(last.step(), self.offset);
         }
+        self.program.steps.shrink_to_fit();
         let Self {
             program,
             open,
