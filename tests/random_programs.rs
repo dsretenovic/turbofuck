@@ -155,6 +155,7 @@ fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) ->
         worth: 0,
         first: 0,
         rounds: 0,
+        long: 0,
     };
     let every_jump = Patience {
         steps: 1,
@@ -173,6 +174,7 @@ fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) ->
         worth: [2, 16, 64, 200][(source.len() + input.len()) % 4],
         first: [0, 0, 100, 1000][source.len() % 4],
         rounds: (source.len() % 3) as u32,
+        long: 1 << 30,
         ..at_once
     };
     // Or never.
@@ -265,6 +267,43 @@ const DIVISIONS: [&[u8]; 12] = [
     b"[->-[>>>]>[+[-<+>]>+>>]<<<<<]",
     b"[->+>-[>+>>]>[[-<+>]>+>>]<<<<<<]",
 ];
+
+/// Loops that go to other cells depending on what some cells hold, but still end
+/// most rounds where they began. The usual ways to compare numbers are like that.
+const COMPARISONS: [&[u8]; 19] = [
+    b"[>+<<<<[->]>[<]>>-]",
+    b"[<<+<[->>+[<]]>>>[>]<<-]",
+    b"[>>>[->>+<]>[<]<<<<-]",
+    b"[<[-[-<]]>>[>]<-]",
+    b"[>[->>]<[>>]<<-]",
+    b"[>>[-<]<[>]<-]",
+    b"[>>+>[->]<<[<]<-]",
+    b"[>[->+>]>>>[<<[<+>-]>>>+>>[-<]<[>]>+<]<<<<<<-]",
+    // Some that add instead, and some with other steps.
+    b"[>>[+<]<[>]<-]",
+    b"[>>[+[+<]]<[>]<-]",
+    b"[>>[-[-[-<]]]<[>]<-]",
+    b"[>>[--<]<[>]<-]",
+    b"[>>[-<]<[>]<+]",
+    b"[->>[-<]<[>>[-]+++<]<]",
+    b"[>[->+>[-]<<]>[-<]<[>]<-]",
+    // One that ends after a round, and one that looks at a difference.
+    b"[>>[-<]<[>]<[-]]",
+    b"[->>>[-]<[-]+++<[->->+<<]>>[-<<+>>]<[<<<+>>>[-]]>[>]<<<]",
+    // Some that go further, the last one to count in binary.
+    b"[>>[>]<[<]<-]",
+    b"[->>[>]+<[-<]<]",
+];
+
+/// The same with left and right swapped.
+fn mirror(source: &[u8]) -> Vec<u8> {
+    let turn = |command: &u8| match command {
+        b'<' => b'>',
+        b'>' => b'<',
+        &other => other,
+    };
+    source.iter().map(turn).collect()
+}
 
 /// A small random number generator (xorshift64*), so runs can be repeated.
 struct Random(u64);
@@ -513,6 +552,108 @@ impl Random {
             source.extend_from_slice(division);
             self.changes(1, source);
         }
+    }
+
+    /// Puts numbers in the cells around the pointer.
+    fn numbers(&mut self, source: &mut Vec<u8>) {
+        let mut at = 0;
+        for cell in -5..=7 {
+            if self.below(4) == 0 {
+                continue;
+            }
+            self.shift(cell - at, source);
+            at = cell;
+            source.extend_from_slice(b"[-]");
+            // Without zeros, the searches would go too far.
+            let number = self.pick(&[0, 0, 0, 1, 2, 3, 4, 7]);
+            let command = self.pick(b"+++-");
+            source.extend(std::iter::repeat_n(command, number));
+        }
+        self.shift(-at, source);
+        if self.below(4) == 0 {
+            // More cells than there are registers.
+            let count = 10 + self.below(20);
+            source.extend(b"<+".repeat(count));
+            source.extend(b">".repeat(count));
+        }
+        if self.below(4) == 0 {
+            // Two cells with the same number, or nearly, but only the tape says which.
+            let (from, a) = (self.pick(&[-5, -4, 5, 6]), self.pick(&[-3, -2, -1]));
+            let b = self.pick(&[1, 2, 3]);
+            for cell in [a, b] {
+                self.shift(cell, source);
+                source.extend_from_slice(self.pick(&[&b"[-]"[..], b"[-]+"]));
+                self.shift(-cell, source);
+            }
+            self.shift(from, source);
+            source.extend_from_slice(b"[-");
+            self.shift(a - from, source);
+            source.push(b'+');
+            self.shift(b - a, source);
+            source.push(b'+');
+            self.shift(from - b, source);
+            source.push(b']');
+            self.shift(-from, source);
+        }
+    }
+
+    /// A loop that compares numbers, or one that looks a lot like it, and numbers
+    /// for it.
+    fn comparison(&mut self, source: &mut Vec<u8>) {
+        let mut numbers = Vec::new();
+        self.numbers(&mut numbers);
+        let mut text = self.pick(&COMPARISONS).to_vec();
+        for _ in 0..self.below(5).saturating_sub(1) {
+            let at = 1 + self.below(text.len() - 1);
+            match self.below(3) {
+                0 => text.insert(at, self.pick(b"+-")),
+                1 if !b"[]".contains(&text[at]) => drop(text.remove(at)),
+                _ => {
+                    text.insert(at, b'>');
+                    text.insert(1 + self.below(text.len() - 1), b'<');
+                }
+            }
+        }
+        let mut piece = Vec::new();
+        match self.below(8) {
+            // Another loop around it sets the numbers, or something before that.
+            0 | 1 => {
+                let (before, inside) = match self.below(2) {
+                    0 => (numbers, Vec::new()),
+                    _ => (Vec::new(), numbers),
+                };
+                let around = [b"<<<<<<[-]++[->>>>>>", &b"<<<<<<]>>>>>>"[..]];
+                piece = [&before, around[0], &inside, &text, around[1]].concat();
+            }
+            // The cell of that loop is one of the numbers.
+            2 | 3 => {
+                piece.extend(numbers);
+                let to = self.pick(&[-3, -2, -1, 1, 2, 3]);
+                self.shift(to, &mut piece);
+                piece.extend_from_slice(b"[-]+++[");
+                self.shift(-to, &mut piece);
+                piece.extend_from_slice(b"[-]++");
+                piece.extend(text);
+                self.shift(to, &mut piece);
+                piece.extend_from_slice(self.pick(&[&b"[-]]"[..], b"-]", b"]"]));
+                self.shift(-to, &mut piece);
+            }
+            // That one moves on until the tape ends.
+            4 => {
+                piece.extend_from_slice(b"[-]+[+");
+                piece.extend(text);
+                self.changes(1, &mut piece);
+                piece.extend_from_slice(b">[-]+]");
+            }
+            _ => {
+                piece = [numbers, text].concat();
+                self.changes(1, &mut piece);
+            }
+        }
+        if self.below(3) == 0 {
+            piece = mirror(&piece);
+        }
+        source.extend(piece);
     }
 
     /// Changes to some cells, by their distance from the pointer and from each
@@ -975,6 +1116,180 @@ fn random_divisions_end_with_the_same_cells() {
     compare_pieces(0x6469_7669_6465_7321, |random, source| {
         random.division(source);
     });
+}
+
+#[test]
+fn random_comparisons_take_the_same_ways() {
+    compare_pieces(0x636f_6d70_6172_6521, |random, source| {
+        random.comparison(source);
+    });
+}
+
+/// How many rounds can go at once depends on how far each number is from 0, and
+/// what comes after them depends on which one gets there first.
+#[test]
+fn comparisons_do_the_same_at_once_whatever_their_cells_hold() {
+    let numbers = [0, 1, 2, 3, 254, 255];
+    for text in &COMPARISONS {
+        // A loop around it, so that it can be compiled, then print all cells.
+        let source = [
+            &b">>>>>+[>>>>>>>>[<<<<<<<<"[..],
+            b"<<<,>,>,>,>,>,>,<<<",
+            text,
+            b"<<<.>.>.>.>.>.>.<<<",
+            b">>>>>>>>-]<<<<<<<<,]",
+        ]
+        .concat();
+        let source = [&b">>>>>>>>>>>>>++++++++++++++<<<<<<<<<<<<<"[..], &source].concat();
+        for cell_size in [CellSize::Bits8, CellSize::Bits16] {
+            let settings = Settings {
+                cell_size,
+                ..Settings::default()
+            };
+            let every = if cell_size == CellSize::Bits8 { 1 } else { 7 };
+            for seed in (0..numbers.len().pow(3)).step_by(every) {
+                let number = |nth: u32| numbers[seed / 6_usize.pow(nth) % 6];
+                // The first rounds teach the paths, the others may need new ones.
+                let mut input = Vec::new();
+                for round in 0..14 {
+                    let [a, b, c] = [number(0), number(1), number(2)];
+                    let zeros = [[0, 0], [1, 0], [0, 1], [2, 2]][round % 4];
+                    input.extend([zeros[0], b, a, 1 + round as u8, c, zeros[1], b]);
+                }
+                compare(&source, &input, &settings, 60_000);
+            }
+        }
+    }
+}
+
+/// The compiler can know the numbers before a loop begins.
+#[test]
+fn comparisons_do_the_same_with_constants() {
+    let set = |number: u8| match number {
+        0..100 => b"+".repeat(number.into()),
+        _ => b"-".repeat(usize::from(number.wrapping_neg())),
+    };
+    let numbers = [0, 1, 2, 3, 254, 255];
+    for text in &COMPARISONS {
+        for seed in 0..numbers.len().pow(3) {
+            let number = |nth: u32| numbers[seed / 6_usize.pow(nth) % 6];
+            let [a, b, c] = [number(0), number(1), number(2)];
+            let zeros = [[0, 0], [1, 0], [0, 1], [2, 2]][seed / 7 % 4];
+            let mut source = b">>,[>>".to_vec();
+            for number in [zeros[0], b, a, 1 + (seed % 5) as u8, c, zeros[1], b] {
+                source.extend([&b"[-]"[..], &set(number), b">"].concat());
+            }
+            source.extend([b"<<<<", *text, b"<<<.>.>.>.>.>.>.<<<<<<<<,]"].concat());
+            compare(&source, &[1, 1, 1], &Settings::default(), 20_000);
+        }
+    }
+}
+
+/// Counts in binary, in a loop that takes another path for every digit. The
+/// digits get to the end of a short tape.
+#[test]
+fn binary_numbers_count_up_to_the_end_of_the_tape() {
+    for size in 3..16 {
+        let [short, long] = [size, 1000].map(|size| Settings {
+            tape: NonZeroUsize::new(size).unwrap(),
+            ..Settings::default()
+        });
+        // To the right from the first cell, and to the left from the last.
+        let there = [b",[[->>[>]+<[-<]<]", &b">.".repeat(size - 1)[..]].concat();
+        let there = [&there, &b"<".repeat(size - 1)[..], b",]"].concat();
+        let back = [b">".repeat(size - 1), mirror(&there)].concat();
+        let input = [3, 1, 60, 255, 255, 255, 255, 7, 1, 250];
+        for (source, settings, after) in [(there, short, true), (back, long, false)] {
+            let ending = compare(&source, &input, &settings, 1_000_000);
+            // All of these numbers together have 11 digits.
+            let right = match ending {
+                Some(Ending::Finished) => size > 12,
+                Some(Ending::AfterTape(_)) => size <= 12 && after,
+                Some(Ending::BeforeTape(_)) => size <= 12 && !after,
+                None => false,
+            };
+            assert!(right, "{ending:?} with {size}");
+        }
+    }
+}
+
+/// One path reaches further than the others, so it's the one that matters near the
+/// ends of the tape.
+#[test]
+fn paths_stop_where_the_tape_ends() {
+    // To the left, it begins at the same cell of a longer tape.
+    let [short, long] = [60, 1000].map(|size| Settings {
+        tape: NonZeroUsize::new(size).unwrap(),
+        ..Settings::default()
+    });
+    for far in [1, 2, 5, 30] {
+        // It clears a cell that far from the first of the three below.
+        let clear = [&b">".repeat(far)[..], b"[-]", &b"<".repeat(far)].concat();
+        let check = [b">[", &clear[..], b"[-]]"].concat();
+        // Each of these loops goes around twice, and does that if the second cell
+        // isn't 0. Then it searches, to the right or to the left. In the last two, no
+        // round is like the one before.
+        let loops = [
+            [b"[", &check[..], b"<[>]<-]"].concat(),
+            [b"[", &check[..], b">+[-<]<-]"].concat(),
+            [b"[[-]", &check[..], b">[-<<+>>]<+[>]<[-]<]"].concat(),
+            [b"[[-]", &check[..], b">[-<<+>>]+[<]>[-]<<]"].concat(),
+        ];
+        for (i, text) in (0..).zip(loops.iter().chain(&loops)) {
+            let start = [&b"[-]++"[..], b"[-]+>>[-]+<<"][i / 2 % 2];
+            // What comes after the loop can go there, too.
+            let after = if i < 4 { &[][..] } else { &clear };
+            // The outer loop moves on by three cells in each round. All numbers can be
+            // there before it begins, or it reads the next one in time.
+            let first = [b",>".repeat(59), b"<".repeat(59)].concat();
+            for (first, next) in [(&first[..], &b""[..]), (b"", b">,<")] {
+                let round = [b"+[", start, text, after, b">>>+", next, b"]"].concat();
+                let there = [first, &round].concat();
+                let turned = [b">".repeat(59), mirror(&there)].concat();
+                for last in 1..20 {
+                    for other in [2, last] {
+                        let is_set = |round| u8::from(round == other || round == last);
+                        let input: Vec<u8> = match next {
+                            b"" => (0..59)
+                                .map(|i| is_set(i / 3) * u8::from(i % 3 == 1))
+                                .collect(),
+                            _ => (1..20).map(is_set).collect(),
+                        };
+                        let ending = compare(&there, &input, &short, 100_000);
+                        assert!(matches!(ending, Some(Ending::AfterTape(_))));
+                        let ending = compare(&turned, &input, &long, 100_000);
+                        assert!(matches!(ending, Some(Ending::BeforeTape(_))));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Along a list, a path can look at more cells than there are registers left. The
+/// loop around it needs some, too.
+#[test]
+fn long_lists_leave_enough_registers() {
+    for held in [0, 4, 12, 16, 20] {
+        // Each round makes the list on the right longer by the next number.
+        let (add, back) = (b"+>".repeat(held), b"<".repeat(held));
+        let source = [
+            b",[>",
+            &add[..],
+            b">+++[>>[>]<[<]<-]>>[>],[<]<<",
+            &back,
+            b"<,]>",
+            &b".>".repeat(held + 40),
+        ]
+        .concat();
+        let mut input = Vec::new();
+        for round in 0..30 {
+            // Now and then the list ends sooner.
+            input.extend([1, if round % 11 == 10 { 0 } else { 1 + round }]);
+        }
+        let ending = compare(&source, &input, &Settings::default(), 1_000_000);
+        assert_eq!(ending, Some(Ending::Finished));
+    }
 }
 
 #[test]

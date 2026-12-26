@@ -1161,7 +1161,9 @@ impl<C: Cell> Runner<'_, '_, '_, C> {
             loop {
                 let on = match kind(i) {
                     // Only the first of these is ever among a routine's items.
-                    Kind::None | Kind::Output | Kind::Input | Kind::Divide => return true,
+                    Kind::None | Kind::Output | Kind::Input | Kind::Divide | Kind::Paths => {
+                        return true;
+                    }
                     Kind::Add => {
                         self.add(i);
                         true
@@ -1267,6 +1269,8 @@ unsafe fn all_at_once<C: Cell>(
 ) -> usize {
     unsafe {
         let this = all.get_unchecked(nest.id);
+        shared.tape = (cells, len);
+        jit::explore(shared, nest.id, pointer);
         this.compile(all, shared);
         (this.plain.get())(nest, all, cells, len, pointer, shared)
     }

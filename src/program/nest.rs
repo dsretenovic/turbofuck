@@ -72,8 +72,10 @@ pub(crate) enum Kind {
     Output,
     /// Read `to`.
     Input,
-    /// All of a loop that divides. Only the JIT has a use for this.
+    /// All of a loop that divides. Only the JIT has a use for this and the next one.
     Divide,
+    /// All of a loop whose rounds take one of a few paths.
+    Paths,
 }
 
 /// How many bits of a shape each kind takes.
@@ -186,7 +188,7 @@ pub(crate) struct Long {
 
 /// A few values by cell, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Cells<V>(Vec<(i32, V)>);
+pub(crate) struct Cells<V>(pub Vec<(i32, V)>);
 
 impl<V> Default for Cells<V> {
     fn default() -> Self {
@@ -199,18 +201,18 @@ impl<V> Cells<V> {
         self.0.binary_search_by_key(&at, |&(cell, _)| cell)
     }
 
-    fn get(&self, at: i32) -> Option<&V> {
+    pub fn get(&self, at: i32) -> Option<&V> {
         self.find(at).ok().map(|i| &self.0[i].1)
     }
 
-    fn insert(&mut self, at: i32, value: V) {
+    pub fn insert(&mut self, at: i32, value: V) {
         match self.find(at) {
             Ok(i) => self.0[i].1 = value,
             Err(i) => self.0.insert(i, (at, value)),
         }
     }
 
-    fn remove(&mut self, at: i32) {
+    pub fn remove(&mut self, at: i32) {
         if let Ok(i) = self.find(at) {
             self.0.remove(i);
         }
@@ -250,28 +252,28 @@ impl Starts {
 
 /// The value of a cell in terms of the values when the stretch began.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Value {
-    plus: u32,
+pub(crate) struct Value {
+    pub plus: u32,
     /// Cells and how many times each. Never 0 times.
-    terms: Cells<u32>,
+    pub terms: Cells<u32>,
 }
 
 impl Value {
-    fn cell(at: i32) -> Self {
+    pub fn cell(at: i32) -> Self {
         Self {
             plus: 0,
             terms: Cells(vec![(at, 1)]),
         }
     }
 
-    fn constant(plus: u32) -> Self {
+    pub fn constant(plus: u32) -> Self {
         Self {
             plus,
             terms: Cells::default(),
         }
     }
 
-    fn add(&mut self, other: &Self, times: u32) {
+    pub fn add(&mut self, other: &Self, times: u32) {
         self.plus = self.plus.wrapping_add(other.plus.wrapping_mul(times));
         for &(at, n) in &other.terms.0 {
             let more = n.wrapping_mul(times);
@@ -637,7 +639,7 @@ fn change(kind: Kind, to: i32, from: i32, times: u32, plus: u32) -> (Kind, Item)
 
 /// Turns final values into changes that can run one after the other, or says
 /// that some of them need each other's old values.
-fn ordered(changed: &[(i32, Value)]) -> Option<Vec<(Kind, Item)>> {
+pub(crate) fn ordered(changed: &[(i32, Value)]) -> Option<Vec<(Kind, Item)>> {
     // For each cell: its changes, the cells it has to come before, and the
     // one it has to come after.
     let mut nodes = Vec::new();
@@ -1120,6 +1122,19 @@ impl Nest {
         let (left, right) = self.bounds?;
         let long = self.end - self.start >= 6;
         (long && ((right - left) as usize) < LOCAL_CELLS).then_some(left)
+    }
+
+    /// Whether the pointer goes to cells that aren't known in advance, but each
+    /// round may still end where it began.
+    pub fn may_have_paths(&self) -> bool {
+        let wanders = |kind: Kind| {
+            kind.searches() || matches!(kind, Kind::SeekAdd | Kind::Loop | Kind::Leave)
+        };
+        (self.long || self.items().any(|(kind, _)| wanders(kind)))
+            && self.bounds.is_none()
+            && !self.search
+            && self.division.is_none()
+            && self.lap().is_none()
     }
 
     /// Whether each round takes from its cell what the one before added to it.

@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use super::MARGIN;
 use super::arch::{Assembler, Jump, Register};
+use super::path::{Best, Few, Limit, Many, Path, Paths, Test, Tree};
 use crate::program::nest::{self, Item, Kind, Long, Window};
 use crate::program::{Action, Division, Program};
 
@@ -63,7 +64,8 @@ pub struct Exit {
     pub step: u32,
     /// The search right before that, if there was one.
     pub search: Option<Search>,
-    /// The loop that had never run before, if it's because of one.
+    /// The loop that had never run before, or not on this path, if it's because of
+    /// one.
     pub new: Option<u32>,
 }
 
@@ -163,6 +165,8 @@ struct Info {
     size: usize,
     /// Whether all rounds are the same once one ends where it began.
     lap: Option<nest::Lap>,
+    /// Whether to follow its paths.
+    best: Best,
 }
 
 impl Info {
@@ -188,6 +192,8 @@ const ROUNDS: u32 = 8;
 /// before.
 struct Leaving {
     jump: Jump,
+    /// Others that do the same.
+    more: Vec<Jump>,
     exit: Exit,
     cells: Vec<(i32, Value)>,
     slide: Option<Slide>,
@@ -305,11 +311,25 @@ struct Aside {
     back: usize,
 }
 
+/// The rounds of a loop that take one of a few paths.
+struct Turns {
+    /// Where the loop's cell is, as seen from the pointer's register.
+    at: i32,
+    /// What everything has to be like when a round begins, and where it does.
+    head: State,
+    start: usize,
+    /// Jumps to where the loop has ended, and those of rounds on another path.
+    done: Vec<Jump>,
+    other: Vec<Jump>,
+}
+
 /// Says how to run a loop, and gets the loop around it if that's compiled too.
 type Choice<'a> = &'a dyn Fn(usize, Option<usize>) -> Way;
 
 pub struct Compiler<'a> {
     program: &'a Program<'a>,
+    /// The paths of each nest.
+    paths: &'a [Paths],
     way: Choice<'a>,
     functions: Functions,
     code: Assembler<'a>,
@@ -353,6 +373,7 @@ pub struct Compiler<'a> {
 impl<'a> Compiler<'a> {
     pub fn new(
         program: &'a Program,
+        paths: &'a [Paths],
         way: Choice<'a>,
         functions: Functions,
         scale: u32,
@@ -360,6 +381,7 @@ impl<'a> Compiler<'a> {
     ) -> Self {
         Self {
             program,
+            paths,
             way,
             functions,
             code: Assembler::new(scale, room),
@@ -397,7 +419,7 @@ impl<'a> Compiler<'a> {
             self.stay(&info.items, uses, 0, true, true);
             self.flush();
         } else {
-            self.wander(&info);
+            self.wander(&info, nest);
         }
         self.code.finish();
         let exits = self.finish(exits);
@@ -465,11 +487,14 @@ impl<'a> Compiler<'a> {
         for leaving in std::mem::take(&mut self.leaving) {
             let Leaving {
                 jump,
+                more,
                 exit,
                 cells,
                 slide,
             } = leaving;
-            self.code.land(jump);
+            for jump in more.into_iter().chain([jump]) {
+                self.code.land(jump);
+            }
             if let Some(slide) = slide {
                 self.slide_back(slide);
             }
@@ -518,7 +543,12 @@ impl Compiler<'_> {
             start: nest.start as u32,
             size: 1,
             lap: nest.lap(),
+            best: Best::Loop,
         };
+        let paths = &self.paths[index];
+        if info.way.compiles() {
+            info.best = paths.best();
+        }
         if let Some(division) = nest.division {
             let item = Item {
                 index: index as u32,
@@ -526,6 +556,18 @@ impl Compiler<'_> {
             };
             info.items = vec![(Kind::Divide, item)];
             info.uses = Some(Uses::of(division));
+        } else if let Paths::Few(few) = paths
+            && info.best == Best::Paths
+        {
+            let item = Item {
+                index: index as u32,
+                ..Item::default()
+            };
+            info.items = vec![(Kind::Paths, item)];
+            info.window.step = info.start + 1;
+            info.shift = 0;
+            info.uses = Some(Uses::of_paths(few));
+            info.size += few.size();
         } else if info.way.compiles() {
             let mut items = Vec::new();
             if nest.long {
@@ -567,6 +609,10 @@ impl Compiler<'_> {
                 uses.read(info.total);
                 uses.reach(0, bounds(info.window));
                 info.uses = Some(uses);
+            } else if let Paths::Few(few) = paths
+                && info.best == Best::Both
+            {
+                info.size += few.size();
             }
         }
         let info = Rc::new(info);
@@ -690,6 +736,12 @@ fn bounds(window: Window) -> Bounds {
     (window.left, window.left + window.span as i32)
 }
 
+/// The cells that aren't up to date on the tape.
+fn unsaved(cells: &[Cached]) -> Vec<(i32, Value)> {
+    let dirty = cells.iter().filter(|cell| cell.dirty);
+    dirty.map(|cell| (cell.at, cell.value)).collect()
+}
+
 /// The items of the condition that these are the rest of.
 fn condition(items: &Items) -> &Items {
     let end = items.iter().position(|&(kind, _)| kind == Kind::Fi);
@@ -713,6 +765,23 @@ impl Uses {
         }
         uses.read(last - 1);
         uses.read(last);
+        uses.write(0).end = Some(0);
+        uses
+    }
+
+    /// What a loop does whose rounds take these paths.
+    fn of_paths(few: &Few) -> Self {
+        let mut uses = Self {
+            bounds: few.bounds,
+            ..Self::default()
+        };
+        for cell in &few.cells {
+            if cell.changes {
+                uses.write(cell.at);
+            } else {
+                uses.read(cell.at);
+            }
+        }
         uses.write(0).end = Some(0);
         uses
     }
@@ -877,12 +946,6 @@ impl Compiler<'_> {
         for i in 0..self.cells.len() {
             self.save(i);
         }
-    }
-
-    /// The cells that aren't up to date on the tape.
-    fn unsaved(&self) -> Vec<(i32, Value)> {
-        let dirty = self.cells.iter().filter(|cell| cell.dirty);
-        dirty.map(|cell| (cell.at, cell.value)).collect()
     }
 
     /// Forgets all cells. The tape has to be up to date.
@@ -1148,11 +1211,11 @@ impl Compiler<'_> {
 
     /// Lets a jump lead to code that leaves.
     fn leave(&mut self, jump: Jump, exit: Exit) {
-        let cells = self.unsaved();
         self.leaving.push(Leaving {
             jump,
+            more: Vec::new(),
             exit,
-            cells,
+            cells: unsaved(&self.cells),
             slide: None,
         });
     }
@@ -1259,6 +1322,7 @@ impl Compiler<'_> {
                 }
                 Kind::Rungs | Kind::Down => i += self.ladder(&items[i..]),
                 Kind::Divide => self.divide(item.index),
+                Kind::Paths => self.follow(item.index),
                 Kind::Output => self.print(to),
                 Kind::Input => self.read(to),
                 Kind::Loop => self.inner(item, rest),
@@ -1492,6 +1556,248 @@ impl Compiler<'_> {
         }
     }
 
+    /// Runs a loop whose rounds take one of a few paths, and leaves before a round
+    /// that takes another one. Its cell isn't 0.
+    fn follow(&mut self, nest: u32) {
+        let paths = &self.paths[nest as usize];
+        let mut turns = self.turns(paths);
+        let start = self.program.nests[nest as usize].start as u32;
+        if let Some(jump) = turns.other.pop() {
+            self.leaving.push(Leaving {
+                jump,
+                more: turns.other,
+                exit: Exit {
+                    back: -turns.at,
+                    new: Some(nest),
+                    ..Exit::at(start + 1)
+                },
+                cells: unsaved(&turns.head.cells),
+                slide: None,
+            });
+        }
+    }
+
+    /// Runs the rounds of a loop for as long as they take one of these paths. Its
+    /// cell isn't 0. The code goes on where the loop has ended.
+    fn turns(&mut self, paths: &Paths) -> Turns {
+        let Paths::Few(few) = paths else {
+            unreachable!("only a loop with a few paths can follow them")
+        };
+        let at = self.at;
+        let mut limits = Vec::new();
+        few.tree.limits(&mut limits);
+        // The cells stay in the same registers from round to round.
+        let mut held = Vec::new();
+        for cell in few.held() {
+            self.value(at + cell.at, &held);
+            if cell.changes {
+                self.own(at + cell.at);
+            }
+            if limits.contains(&cell.at) {
+                self.trimmed(at + cell.at);
+            }
+            if let Held(register, _) = self.value(at + cell.at, &held) {
+                held.push(register);
+            }
+        }
+        // One has to be free for the cells that only some tests need.
+        self.register(&held);
+        for cell in &mut self.cells {
+            cell.fixed = true;
+        }
+        for cell in few.cells.iter().filter(|cell| cell.changes) {
+            if let Held(register, _) = self.value(at + cell.at, &[]) {
+                let facts = &mut self.facts[register.index()];
+                facts.trimmed &= limits.contains(&cell.at);
+                facts.nonzero = cell.at == 0;
+                self.put(at + cell.at, Held(register, 0));
+            }
+        }
+        let mut turns = Turns {
+            at,
+            head: self.state(),
+            start: self.code.position(),
+            done: Vec::new(),
+            other: Vec::new(),
+        };
+        self.branch(&few.tree, &mut turns);
+        for jump in turns.done.drain(..) {
+            self.code.land(jump);
+        }
+        self.set_state(turns.head.clone());
+        self.put(at, Known(0));
+        turns
+    }
+
+    /// Finds out which path a round takes, and does that.
+    fn branch(&mut self, tree: &Tree, turns: &mut Turns) {
+        // Nothing has changed since the round began.
+        debug_assert!(turns.head.cells.iter().all(|kept| {
+            let now = self.find(kept.at).map(|i| self.cells[i].value);
+            now == Some(kept.value)
+        }));
+        let (test, [zero, other]) = match tree {
+            Tree::Unknown => return turns.other.push(self.code.jump()),
+            Tree::Path(path) => return self.take(path, turns),
+            Tree::Test(test, sides) => (test, &**sides),
+        };
+        let (register, plus) = match self.value(turns.at + test.cell, &[]) {
+            Known(number) => {
+                let is_zero = number.wrapping_add(test.plus) & self.mask == 0;
+                return self.branch(if is_zero { zero } else { other }, turns);
+            }
+            Held(register, plus) => (register, plus.wrapping_add(test.plus)),
+        };
+        let trimmed = self.facts[register.index()].trimmed;
+        let unknown = |tree: &Tree| matches!(tree, Tree::Unknown);
+        let jump = self.code.test(register, plus, trimmed, !unknown(other));
+        if unknown(zero) || unknown(other) {
+            turns.other.push(jump);
+            return self.branch(if unknown(zero) { other } else { zero }, turns);
+        }
+        let before = self.state();
+        self.branch(other, turns);
+        self.code.land(jump);
+        self.set_state(before);
+        self.branch(zero, turns);
+    }
+
+    /// Does what the rounds on a path do, and goes on with the next one.
+    fn take(&mut self, path: &Path, turns: &mut Turns) {
+        match &path.many {
+            Some(many) => self.do_many(many),
+            None => self.items(&path.items),
+        }
+        let zero = self.is_zero(turns.at);
+        let State { cells, facts, .. } = turns.head.clone();
+        self.restore(&cells, &facts);
+        let again = match zero {
+            Some(true) => None,
+            Some(false) => Some(self.code.jump()),
+            None => self.test(turns.at, false),
+        };
+        if let Some(jump) = again {
+            self.code.land_at(jump, turns.start);
+        }
+        if zero != Some(false) {
+            turns.done.push(self.code.jump());
+        }
+    }
+
+    /// Runs a loop whose rounds mostly take one of a few paths. During any other
+    /// one, all cells are on the tape. The same is true for the pointer and the
+    /// tape as for [`Self::wander`].
+    fn follow_mostly(&mut self, info: &Info, nest: usize) {
+        let paths = &self.paths[nest];
+        let Paths::Few(few) = paths else {
+            unreachable!("only a loop with a few paths can follow them")
+        };
+        self.forget();
+        let start = self.code.position();
+        self.bounds = (0, 0);
+        let (left, right) = self.unsure(few.bounds);
+        let outside = self.code.check(left, right, true);
+        self.reached(few.bounds);
+        let turns = self.turns(paths);
+        self.flush();
+        let done = self.code.jump();
+
+        for jump in turns.other {
+            self.code.land(jump);
+        }
+        self.set_state(turns.head);
+        self.flush();
+        self.forget();
+        if let Some(jump) = outside {
+            self.code.land(jump);
+        }
+        self.bounds = (0, 0);
+        let outer = (self.again.take(), self.shift);
+        self.shift = info.shift;
+        let cells = self.reach(&info.items, info.window);
+        self.check(cells, Exit::at(info.window.step));
+        self.items(&info.items);
+        self.rebase(self.at + info.shift);
+        self.at = 0;
+        (self.again, self.shift) = outer;
+        self.flush();
+        if let Some(jump) = self.test(0, false) {
+            self.code.land_at(jump, start);
+        }
+        self.forget();
+        self.code.land(done);
+        self.bounds = (0, 0);
+    }
+
+    /// Does as many rounds at once as can take the same path.
+    fn do_many(&mut self, many: &Many) {
+        let at = self.at;
+        let from_0 = |cell: i32, by: u32| Limit {
+            sum: Test { cell, plus: 0 },
+            down: true,
+            by,
+        };
+        // If only the loop's own cell limits them, that's how many there are.
+        let alone = many.limits == [from_0(0, 1)];
+        let rounds = if alone {
+            self.trimmed(at)
+        } else {
+            let rounds = self.register(&[]);
+            self.users[rounds.index()] += 1;
+            let mut least = None;
+            for &Limit { sum, down, by } in &many.limits {
+                let value = self.trimmed(at + sum.cell);
+                let to = least.map_or(rounds, |_| Register::SPARE);
+                let mut left = value;
+                if !down || sum.plus != 0 {
+                    if down {
+                        self.code.add(to, value, sum.plus);
+                    } else {
+                        self.code.minus(to, value, sum.plus);
+                    }
+                    self.code.trim(to, to);
+                    left = to;
+                }
+                if by != 1 {
+                    self.code.share(to, left, by);
+                    left = to;
+                }
+                least = Some(match least {
+                    None => left,
+                    Some(least) => {
+                        self.code.least(rounds, least, left);
+                        rounds
+                    }
+                });
+            }
+            if let Some(least) = least.filter(|&least| least != rounds) {
+                self.code.copy(rounds, least);
+            }
+            rounds
+        };
+        for &(cell, plus) in &many.adds {
+            if alone && cell == 0 {
+                continue;
+            }
+            self.mix_in(at + cell, rounds, plus, 0);
+            let by = plus.wrapping_neg() & self.mask;
+            if many.limits.contains(&from_0(cell, by))
+                && let Held(register, 0) = self.value(at + cell, &[])
+            {
+                // It can't get below 0.
+                self.facts[register.index()].trimmed = true;
+            }
+        }
+        for &(cell, plus) in &many.sets {
+            self.put(at + cell, Known(plus));
+        }
+        if alone {
+            self.put(at, Known(0));
+        } else {
+            self.users[rounds.index()] -= 1;
+        }
+    }
+
     /// Leaves if the cell isn't 0. The steps go on with this one, which starts
     /// with a move.
     fn stop(&mut self, to: i32, by: i32, step: u32, new: Option<u32>) {
@@ -1499,9 +1805,8 @@ impl Compiler<'_> {
         if let Some(jump) = self.test(to, false) {
             let exit = Exit {
                 back: by - to,
-                step,
-                search: None,
                 new,
+                ..Exit::at(step)
             };
             self.leave(jump, exit);
         }
@@ -1652,7 +1957,7 @@ impl Compiler<'_> {
             self.hand_over(item.index);
             self.bounds = (0, 0);
         } else {
-            self.wander(info);
+            self.wander(info, item.index as usize);
         }
         self.join(skip, before, item, rest, None);
     }
@@ -1878,7 +2183,10 @@ impl Compiler<'_> {
 
     /// Runs a loop that can end somewhere else. The pointer's register is at its
     /// cell, which isn't 0, and the tape is up to date. That's also so afterwards.
-    fn wander(&mut self, info: &Info) {
+    fn wander(&mut self, info: &Info, nest: usize) {
+        if info.best == Best::Both {
+            return self.follow_mostly(info, nest);
+        }
         let mut again = None;
         if let Some((Kind::Resume, _)) = info.items.first()
             && let Some(began) = self.place()
@@ -2225,6 +2533,7 @@ impl Compiler<'_> {
         if let Some(jump) = self.code.check(left, right, true) {
             self.leaving.push(Leaving {
                 jump,
+                more: Vec::new(),
                 exit,
                 cells: Vec::new(),
                 slide: Some(Slide {

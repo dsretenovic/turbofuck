@@ -321,8 +321,8 @@ fn with_draft<C: Cell>(
         }
         let new = program.nests[nests.len()..].iter();
         nests.extend(new.map(|nest| nest::Routines::new(nest, Some(jit::exits(nest, program)))));
-        let routines = |seen: &nest::Seen| match program.steps[seen.start].action {
-            Action::Nest(index) => Some(&nests[index as usize]),
+        let id = |seen: &nest::Seen| match program.steps[seen.start].action {
+            Action::Nest(index) => Some(index as usize),
             _ => None,
         };
         let seen = draft.seen(chosen.loops);
@@ -330,10 +330,11 @@ fn with_draft<C: Cell>(
             let outer = this.outer.map(|outer| &seen[outer]);
             // To remember a loop also takes care of one that it runs only once.
             let covered = outer.is_some_and(|outer| {
-                this.runs < 2 * outer.runs && routines(outer).is_some_and(|nest| nest.is_better())
+                this.runs < 2 * outer.runs && id(outer).is_some_and(|id| nests[id].is_better())
             });
-            if let Some(nest) = routines(this) {
-                nest.after_draft(this, covered, tape.cells.len(), learned);
+            if let Some(id) = id(this) {
+                nests[id].after_draft(this, covered, tape.cells.len(), learned);
+                learned.jit.after_draft(this, program, id);
             }
         }
         if let Action::Nest(index) = program.steps[chosen.start].action {

@@ -10,6 +10,7 @@ mod arch;
 mod compiler;
 mod draft;
 mod memory;
+mod path;
 
 use std::mem::offset_of;
 use std::ops::Range;
@@ -18,6 +19,7 @@ use arch::{Assembler, Round};
 use compiler::{Compiler, Exit, Functions};
 use draft::{Inside, Loop};
 use memory::Memory;
+use path::{Explorer, Paths};
 
 use super::nest::{LEFT, Routines, Seen, Shared};
 use super::{Cell, Chosen, Io, Place, Ran, Room, Stop, Tape, WARMUP};
@@ -39,6 +41,8 @@ pub struct Jit {
     memory: Option<Memory>,
     /// Where the steps go on, by number, and which loop's code that belongs to.
     exits: Vec<(Exit, usize)>,
+    /// The paths of each nest.
+    paths: Vec<Paths>,
     /// Whether a loop has been compiled.
     begun: bool,
 }
@@ -70,13 +74,67 @@ struct End<C> {
 }
 
 impl Jit {
-    /// The memory for code, which isn't there before it's needed.
-    fn memory(&mut self) -> Option<&mut Memory> {
-        if self.memory.is_none() {
-            self.memory = Some(Memory::new()?);
+    /// Takes over what a loop has done in a draft.
+    pub fn after_draft(&mut self, seen: &Seen, program: &Program, nest: usize) {
+        if seen.rounds >= u64::from(program.patience.long) * seen.counted.max(1) {
+            self.paths(program)[nest].go_on();
         }
-        self.memory.as_mut()
     }
+
+    /// What's known about the paths of each nest.
+    fn paths(&mut self, program: &Program) -> &mut Vec<Paths> {
+        let new = &program.nests[self.paths.len()..];
+        self.paths.extend(new.iter().map(Paths::of));
+        &mut self.paths
+    }
+}
+
+/// The memory for code, which isn't there before it's needed.
+fn memory(place: &mut Option<Memory>) -> Option<&mut Memory> {
+    if place.is_none() {
+        *place = Some(Memory::new()?);
+    }
+    place.as_mut()
+}
+
+/// How many cells to the left and right of the pointer to look at for the paths of
+/// loops, and for how many steps, plus some for each step of the loop. It's worth
+/// more if one of them goes around for long.
+const AROUND: usize = 512;
+const EXPLORE: usize = 2048;
+const EXPLORE_EACH: usize = 4;
+const EXPLORE_LONG: usize = 1 << 16;
+
+/// Looks at which paths a loop takes, and those in it if it takes too many. It's
+/// at the beginning of a round, and its cell is at `pointer` and isn't 0.
+pub fn explore<C: Cell>(shared: &mut Shared<C>, nest: usize, pointer: usize) {
+    let program = shared.program;
+    let paths = shared.learned.jit.paths(program);
+    let Nest { start, end, .. } = program.nests[nest];
+    let inside = |(inner, _): &(&Nest, &Paths)| inner.start >= start && inner.end <= end;
+    let inside = || program.nests.iter().zip(&*paths).filter(inside);
+    let is_new = |(_, paths): (&Nest, &Paths)| matches!(paths, Paths::New { .. });
+    let (cells, len) = shared.tape;
+    if pointer >= len || !matches!(paths[nest], Paths::Few(_)) && !inside().any(is_new) {
+        return;
+    }
+    let mut left = EXPLORE + EXPLORE_EACH * (end - start);
+    if inside().any(|(_, paths)| paths.is_long()) {
+        left = left.max(EXPLORE_LONG);
+    }
+    let (first, end) = (pointer.saturating_sub(AROUND), len.min(pointer + AROUND));
+    // SAFETY: these are cells of the tape.
+    let cells = unsafe { std::slice::from_raw_parts(cells.add(first), end - first) };
+    Explorer {
+        program,
+        open: inside().filter(|(_, paths)| paths.is_open()).count(),
+        paths,
+        cells: cells.iter().map(|cell| cell.times(1)).collect(),
+        at: pointer - first,
+        mask: u32::MAX >> (32 - (8 << scale::<C>())),
+        left,
+    }
+    .explore(nest);
 }
 
 fn functions<C: Cell>() -> Functions {
@@ -106,10 +164,11 @@ pub fn compile<C: Cell>(shared: &mut Shared<C>, all: &[Routines<C>], nest: usize
     let program = shared.program;
     let jit = &mut shared.learned.jit;
     jit.begun = true;
-    let known = jit.exits.len();
-    let (address, exits) = jit.memory()?.add(|room| {
+    jit.paths(program);
+    let (known, paths) = (jit.exits.len(), &jit.paths);
+    let (address, exits) = memory(&mut jit.memory)?.add(|room| {
         let functions = functions::<C>();
-        Compiler::new(program, &way, functions, scale::<C>(), room).compile(nest, known)
+        Compiler::new(program, paths, &way, functions, scale::<C>(), room).compile(nest, known)
     })?;
     jit.exits.extend(exits.into_iter().map(|exit| (exit, nest)));
     Some(address)
@@ -160,7 +219,7 @@ impl Draft {
             _ if wrap => 0,
             len => (len / 16).min(64),
         };
-        let (code, draft) = shared.learned.jit.memory()?.add(|room| {
+        let (code, draft) = memory(&mut shared.learned.jit.memory)?.add(|room| {
             let functions = functions::<C>();
             let ends = (last, wrap);
             draft::Draft::new(program, steps.clone(), &functions, scale::<C>(), ends, room)
@@ -682,6 +741,11 @@ unsafe extern "C" fn leave<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, exi
         shared.pointer = at as usize;
         shared.step = step as usize;
         if let Some(new) = exit.new {
+            let start = shared.program.nests[new as usize].start;
+            let ahead = shared.program.steps[start].by as isize;
+            let ahead = if shared.step == start { ahead } else { 0 };
+            let pointer = shared.pointer.wrapping_add_signed(ahead);
+            explore(shared, new as usize, pointer);
             all[nest].found_new(&all[new as usize], all, shared);
         }
     }

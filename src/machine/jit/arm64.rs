@@ -378,6 +378,36 @@ impl<'a> Assembler<'a> {
         self.with(0x1a80_0000 | LESS << 12, to.0.into(), from.0.into(), A);
     }
 
+    /// `to` is the smaller of two trimmed values.
+    pub fn least(&mut self, to: Register, a: Register, b: Register) {
+        let [to, a, b] = [to, a, b].map(|register| u32::from(register.0));
+        self.with(0x6b00_0000, ZERO, a, b);
+        self.with(0x1a80_0000 | LESS << 12, to, a, b);
+    }
+
+    /// `to = -(from + plus)`
+    pub fn minus(&mut self, to: Register, from: Register, plus: u32) {
+        let plus = self.trimmed(plus.wrapping_neg());
+        let number = if plus == 0 { ZERO } else { A };
+        if plus != 0 {
+            self.number(A, plus);
+        }
+        self.with(0x4b00_0000, to.0.into(), number, from.0.into());
+    }
+
+    /// `to = from / by`, for a trimmed value.
+    pub fn share(&mut self, to: Register, from: Register, by: u32) {
+        let (to, from) = (u32::from(to.0), u32::from(from.0));
+        if by.is_power_of_two() {
+            // lsr
+            self.emit(0x5300_7c00 | by.trailing_zeros() << 16 | from << 5 | to);
+        } else {
+            self.number(A, by);
+            // udiv
+            self.with(0x1ac0_0800, to, from, A);
+        }
+    }
+
     /// `to = from - number`, or 0 if that's less. `from` is trimmed, and so is
     /// the result.
     pub fn reduce(&mut self, to: Register, from: Register, number: u32) {

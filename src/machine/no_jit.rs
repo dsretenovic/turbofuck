@@ -13,6 +13,10 @@ pub const MARGIN: usize = 0;
 #[derive(Default)]
 pub struct Jit;
 
+impl Jit {
+    pub fn after_draft(&mut self, _: &Seen, _: &Program, _: usize) {}
+}
+
 /// How to run a loop inside one that's compiled.
 pub enum Way {
     Leave,
@@ -24,6 +28,8 @@ pub enum Way {
 pub fn compile<C: Cell>(_: &mut Shared<C>, _: &[Routines<C>], _: usize) -> Option<usize> {
     None
 }
+
+pub fn explore<C: Cell>(_: &mut Shared<C>, _: usize, _: usize) {}
 
 pub fn exits(_: &Nest, _: &Program) -> u32 {
     0

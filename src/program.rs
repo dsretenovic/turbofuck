@@ -315,6 +315,9 @@ pub struct Patience {
     /// How often a loop has to have gone around to be compiled instead of one in
     /// it. Its code only runs from its next round on.
     pub rounds: u32,
+    /// How often a loop has to go around each time it runs for its code to have
+    /// parts for just some of the ways that a round can take.
+    pub long: u32,
 }
 
 impl Default for Patience {
@@ -327,6 +330,7 @@ impl Default for Patience {
             worth: 200,
             first: 250_000,
             rounds: 2,
+            long: 1024,
         }
     }
 }
