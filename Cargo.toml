@@ -26,3 +26,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 codegen-units = 1
 lto = "thin"
 strip = true
+
+# Options are read once, so what counts is how much code has to be loaded for that.
+[profile.release.package.clap_builder]
+opt-level = "s"

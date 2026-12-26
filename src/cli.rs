@@ -11,6 +11,7 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::io::{self, Write};
+use std::mem::ManuallyDrop;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
@@ -19,9 +20,11 @@ use anstream::{AutoStream, ColorChoice};
 use clap::builder::styling::{AnsiColor, Style, Styles};
 use clap::builder::{PossibleValue, StyledStr};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Arg, Command, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap::{
+    Arg, ArgMatches, Command, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum,
+};
 
-use crate::machine::{CellSize, DEFAULT_TAPE, Eof, Settings};
+use crate::machine::{CellSize, Eof, Settings};
 
 /// The repo's GitHub description as a sentence: turbofuck's help and its repo
 /// describe it in the same words.
@@ -74,13 +77,19 @@ struct Arguments {
     #[arg(value_name = "FILE", required = true)]
     file: Option<PathBuf>,
     /// Cell value at the end of input: 0, -1 or unchanged
-    #[arg(long, value_name = "VALUE", value_enum, default_value_t, allow_hyphen_values = true)]
+    #[arg(
+        long,
+        value_name = "VALUE",
+        value_enum,
+        default_value = "0",
+        allow_hyphen_values = true
+    )]
     eof: Eof,
     /// Cell size in bits: 8, 16 or 32
-    #[arg(long, value_name = "BITS", value_enum, default_value_t)]
+    #[arg(long, value_name = "BITS", value_enum, default_value = "8")]
     cell_bits: CellSize,
     /// Number of cells on the tape
-    #[arg(long, value_name = "CELLS", value_parser = parse_tape, default_value_t = DEFAULT_TAPE)]
+    #[arg(long, value_name = "CELLS", value_parser = parse_tape, default_value = "10000000")]
     tape: NonZeroUsize,
     /// Join the ends of the tape instead of stopping there
     #[arg(long, overrides_with = "wrap")]
@@ -206,13 +215,15 @@ fn parse_with_clap(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
         options &= argument != "--";
         !(options && argument == "--no-color")
     });
-    let args: Vec<OsString> = std::iter::once("turbofuck".into()).chain(args).collect();
+    let args: Vec<OsString> = args.collect();
     // Drawing the help takes longer than running a short program, so that only
-    // happens when clap has something to say.
-    let mut matches = Arguments::command()
-        .try_get_matches_from(&args)
-        .or_else(|_| command().try_get_matches_from(&args))
-        .map_err(name_extra_argument)?;
+    // happens when clap has something to say. And what it knows is never freed,
+    // because that takes a while too.
+    let mut quick = ManuallyDrop::new(Arguments::command().no_binary_name(true));
+    let mut matches = ManuallyDrop::new(match quick.try_get_matches_from_mut(&args) {
+        Ok(matches) => matches,
+        Err(_) => complain(&args)?,
+    });
     let arguments = Arguments::from_arg_matches_mut(&mut matches)?;
     Ok(match (arguments.command, arguments.file) {
         (Some(Subcommands::Update), _) => CliCommand::Update,
@@ -228,6 +239,15 @@ fn parse_with_clap(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
             },
         ),
     })
+}
+
+/// Lets clap print the help, or say what's wrong with these arguments.
+#[cold]
+fn complain(args: &[OsString]) -> Result<ArgMatches, clap::Error> {
+    let mut command = command().no_binary_name(true);
+    command
+        .try_get_matches_from_mut(args)
+        .map_err(name_extra_argument)
 }
 
 /// clap calls anything after the file a subcommand that can't be there, even
