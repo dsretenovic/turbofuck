@@ -203,6 +203,7 @@ fn without_jit<C: Cell>(
 ) -> Result<(), Stop> {
     let mut nests = Vec::new();
     let mut learned = nest::Learned::default();
+    let mut early = 0..EARLY;
     let mut limit = program.patience.steps;
     if limit == 0 {
         io.be_prompt()?;
@@ -227,9 +228,12 @@ fn without_jit<C: Cell>(
         if place.step >= program.steps.len() {
             return Ok(());
         }
-        io.be_prompt()?;
         if program.has_run(place.last) {
             limit = 0;
+        }
+        // A loop that's worked out can take any amount of time.
+        if limit == 0 || !program.nests.is_empty() || early.next().is_none() {
+            io.be_prompt()?;
         }
     }
 }
@@ -343,9 +347,9 @@ fn until_worth_it(
     }
 }
 
-/// How often a draft comes back before what the program has printed goes out. It
-/// comes back every few microseconds, or a bit later for very large programs, and
-/// most of them end sooner than that.
+/// How often a program comes back from its steps or its draft before what it has
+/// printed goes out. That's every few microseconds, or a bit later for very large
+/// programs, and most of them end sooner.
 const EARLY: u32 = 16;
 
 /// Runs a part of a program with its draft, compiles loops once they are worth

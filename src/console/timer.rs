@@ -72,34 +72,40 @@ struct Pace {
 }
 
 impl Pace {
+    /// The least and the most time that a program should print into a block.
+    const LEAST: Duration = Duration::from_micros(400);
+    const MOST: Duration = Duration::from_millis(5);
+
     fn new() -> Self {
         let began = Instant::now();
         Self { began, last: began }
     }
 
-    /// How long the program should print into a block. Writing one takes about a
-    /// microsecond, so this is less for a program that hasn't run for long. Its
-    /// output is never late by more than a small part of the time it took, and
-    /// writing it costs even less.
+    /// How long the program should print into a block: longer if it has run for
+    /// longer, so its output is only late by a small part of the time it took. To
+    /// write a block takes a microsecond, but the program is slower for a while
+    /// after that, which makes it 7 microseconds all in all.
     fn goal(&self, now: Instant) -> Duration {
-        const LEAST: Duration = Duration::from_micros(100);
-        const MOST: Duration = Duration::from_millis(5);
-        ((now - self.began) / 128).clamp(LEAST, MOST)
+        ((now - self.began) / 64).clamp(Self::LEAST, Self::MOST)
     }
 
     /// Measures again, after this many bytes. Returns how many to collect next, if
-    /// it was this many the last time.
-    fn measure(&mut self, count: usize, size: usize) -> usize {
+    /// it was this many the last time, or nothing if they can still wait: many
+    /// programs print all they have at once and end.
+    fn measure(&mut self, count: usize, size: usize) -> Option<usize> {
         let now = Instant::now();
+        if count < SIZE && now - self.began < Self::LEAST {
+            return None;
+        }
         let (goal, taken) = (self.goal(now), now - self.last);
         self.last = now;
-        if taken < goal {
+        Some(if taken < goal {
             // Not much more at once, because it may take a break soon.
             (2 * size).min(SIZE)
         } else {
             let count = count as u128 * goal.as_nanos() / taken.as_nanos();
             (count as usize).max(1)
-        }
+        })
     }
 }
 
@@ -133,6 +139,16 @@ impl Block {
         let end = ROOM.next().addr() - start.addr();
         // SAFETY: the program has added all bytes up to the end.
         unsafe { slice::from_raw_parts(start.add(self.start), end - self.start) }
+    }
+
+    /// Lets the program add as many bytes to the block as there are, or one if it's
+    /// empty.
+    fn collect(&mut self, count: usize) {
+        self.size = count.max(1);
+        let next = ROOM.next();
+        // SAFETY: both ends are in the block, and only the program writes to the
+        // bytes between them.
+        unsafe { ROOM.open(next, next.add(self.size.min(SIZE - count) - 1)) };
     }
 
     /// Goes on with an empty block. The byte that fills it goes through
@@ -240,7 +256,13 @@ impl Write for Blocks {
             }
             let count = next.addr() + 1 - BYTES.0.get().addr();
             let pace = block.pace.get_or_insert_with(Pace::new);
-            block.size = pace.measure(count, block.size);
+            let size = pace.measure(count, block.size);
+            block.timed = block.timed || size.is_none() && start();
+            if size.is_none() && block.timed {
+                block.collect(count);
+                return Ok(());
+            }
+            block.size = size.unwrap_or(1);
             self.write_out(block)
         })?;
         Ok(1)
@@ -278,12 +300,7 @@ impl Output for Blocks {
             if block.pace.is_none() {
                 // So much has taken as long as a block may take at first. The
                 // timer would only notice much later that no more is coming.
-                let count = block.waiting().len();
-                block.size = count.max(1);
-                let next = ROOM.next();
-                // SAFETY: both ends are in the block, and only the program writes
-                // to the bytes between them.
-                unsafe { ROOM.open(next, next.add(block.size.min(SIZE - count) - 1)) };
+                block.collect(block.waiting().len());
             }
             Ok(())
         })
