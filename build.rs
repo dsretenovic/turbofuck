@@ -18,7 +18,7 @@ fn main() {
     // there, `__start`, so they share a few pages. So do the ones for a draft, in
     // `__draft`.
     println!("cargo::rustc-cfg=apple_silicon");
-    for section in ["__start", "__draft"] {
+    for section in ["__start", "__draft", "__nests"] {
         println!("cargo::rustc-link-arg-bins=-Wl,-sectalign,__TEXT,{section},0x4000");
     }
     // Constants with addresses would get a part of the memory that nothing can
