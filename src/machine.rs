@@ -525,6 +525,11 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
             shared,
         } = self;
         let program = *program;
+        // As a copy, it stays in registers. Otherwise every step would load it.
+        let tape = &mut Tape {
+            cells: &mut *tape.cells,
+            wrap: tape.wrap,
+        };
         let Place {
             mut pointer,
             step: mut next,
