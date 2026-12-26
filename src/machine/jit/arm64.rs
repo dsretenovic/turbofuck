@@ -898,8 +898,10 @@ impl Assembler<'_> {
     /// the jump is taken instead.
     pub fn print(&mut self) -> Jump {
         let (next, end) = (A, u32::from(Register::SPARE.0));
-        // ldp next, end, [ROOM]
-        self.emit(0xa940_0000 | end << 10 | ROOM << 5 | next);
+        // ldr next, [ROOM] and ldr end, [ROOM, #8]. One instruction for both would
+        // wait until what the last byte has stored there is in the cache.
+        self.emit(0xf940_0000 | ROOM << 5 | next);
+        self.emit(0xf940_0400 | ROOM << 5 | end);
         self.with(0xeb00_0000, ZERO, next, end);
         let full = self.conditional(AT_LEAST);
         // strb value, [next], #1 and str next, [ROOM]
