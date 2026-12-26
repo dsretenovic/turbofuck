@@ -131,6 +131,8 @@ fn mistakes_in_the_command_exit_with_2() {
         (&[FIXTURE, "input.txt"], "unexpected argument 'input.txt'"),
         (&[FIXTURE, "update"], "unexpected argument 'update'"),
         (&["update", "now"], "unexpected argument 'now'"),
+        (&["update", "now"], "Usage: turbofuck update [OPTIONS]"),
+        (&["--nope"], "Usage: turbofuck [OPTIONS] <FILE>"),
         (&["help", "nope"], "'nope'"),
     ] {
         let output = turbofuck(args, b"");

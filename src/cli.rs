@@ -222,7 +222,7 @@ fn parse_with_clap(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
     let mut quick = ManuallyDrop::new(Arguments::command().no_binary_name(true));
     let mut matches = ManuallyDrop::new(match quick.try_get_matches_from_mut(&args) {
         Ok(matches) => matches,
-        Err(_) => complain(&args)?,
+        Err(_) => complain(args)?,
     });
     let arguments = Arguments::from_arg_matches_mut(&mut matches)?;
     Ok(match (arguments.command, arguments.file) {
@@ -241,12 +241,13 @@ fn parse_with_clap(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
     })
 }
 
-/// Lets clap print the help, or say what's wrong with these arguments.
+/// Lets clap print the help, or say what's wrong with these arguments. The usage
+/// of a command begins with the executable's name, so here clap gets one.
 #[cold]
-fn complain(args: &[OsString]) -> Result<ArgMatches, clap::Error> {
-    let mut command = command().no_binary_name(true);
-    command
-        .try_get_matches_from_mut(args)
+fn complain(args: Vec<OsString>) -> Result<ArgMatches, clap::Error> {
+    let args = std::iter::once("turbofuck".into()).chain(args);
+    command()
+        .try_get_matches_from(args)
         .map_err(name_extra_argument)
 }
 
