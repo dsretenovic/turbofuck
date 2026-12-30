@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from run import HERE, NON_JIT, cases, source_key
+from run import HERE, JIT, NON_JIT, cases, source_key
 
 with (HERE / "sources.csv").open(newline="") as file:
     SOURCES = {r["key"]: (r["project"], r["revision"]) for r in csv.DictReader(file)}
@@ -64,11 +64,11 @@ def generated_inputs():
     }
 
 
-def download(url, path):
+def download(url, path, timeout=90):
     print(f"Fetching {url}", flush=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         target = Path(tmp) / "download"
-        subprocess.run(["curl", "-fsSL", "--retry", "3", "--max-time", "90", url, "-o", target], check=True)
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "--max-time", str(timeout), url, "-o", target], check=True)
         target.rename(path)
 
 
@@ -89,7 +89,7 @@ def archive(root, key):
         dest.rename(target)
 
 
-def prepare(root, suites, interpreters=False):
+def prepare(root, suites, interpreters=False, jit=False):
     sources = root / "sources"
     sources.mkdir(parents=True, exist_ok=True)
     generated = generated_inputs()
@@ -122,8 +122,8 @@ def prepare(root, suites, interpreters=False):
                     raise ValueError(f"Checksum mismatch for {row['program']}{suffix} from {row[field]}")
                 (dest / (row["program"] + suffix)).write_bytes(data)
         print(f"Verified {len(rows)} programs and inputs in {dest}")
-    if interpreters:
-        for key in NON_JIT:
+    if interpreters or jit:
+        for key in JIT if jit else NON_JIT:
             if key != "turbofuck":
                 archive(sources, source_key(key))
 
@@ -132,6 +132,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--extended", action="store_true", help="also fetch the heavy and short suites")
-    parser.add_argument("--interpreters", action="store_true", help="also fetch every non-JIT rival")
+    roster = parser.add_mutually_exclusive_group()
+    roster.add_argument("--interpreters", action="store_true", help="also fetch every non-JIT rival")
+    roster.add_argument("--jit", action="store_true", help="also fetch every JIT rival")
     args = parser.parse_args()
-    prepare(args.directory, ["standard", "heavy", "short"] if args.extended else ["standard"], args.interpreters)
+    prepare(args.directory, ["standard", "heavy", "short"] if args.extended else ["standard"],
+            args.interpreters, args.jit)

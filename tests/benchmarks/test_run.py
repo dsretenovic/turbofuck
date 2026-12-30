@@ -79,6 +79,47 @@ class RosterTests(unittest.TestCase):
         self.assertEqual(commands["bfrs"][1:], ["-m", "65536"])
         self.assertEqual(prepare.SOURCES["rbf"][0], "slerpyyy/rbf")
 
+    def test_jit_commands_use_their_own_binaries_and_sources(self):
+        commands = run.commands_for(Path("."), mode="JIT")
+        self.assertEqual(len(commands), 21)
+        self.assertEqual(commands["turbofuck"], [Path("bin-jit/turbofuck")])
+        self.assertEqual(commands["tritium"], [Path("bin-jit/tritium"), "-j", "-b", "-z"])
+        self.assertEqual(commands["brainfly"], [Path("bin-jit/brainfly/Brainfly"), "run", "65536"])
+        self.assertEqual(commands["bfzig"][1:], ["--jit"])
+        self.assertEqual(commands["hpbf-O5"], [Path("bin-jit/hpbf"), "--llvm-jit", "-O5", "-f"])
+        self.assertEqual(commands["cranefack-O3"], [Path("bin-jit/cranefack"), "run", "-j", "-O", "3"])
+        self.assertEqual(prepare.SOURCES[run.source_key("lukad-rbf")][0], "lukad/rbf")
+        self.assertEqual(run.source_key("hpbf-O1"), run.source_key("hpbf"))
+        self.assertNotEqual(run.suite_digest("heavy"), run.suite_digest("heavy", "JIT"))
+        for engine, command in commands.items():
+            self.assertEqual(command[0].parts[0], "bin-jit")
+            if engine != "turbofuck":
+                self.assertRegex(prepare.SOURCES[run.source_key(engine)][1], r"^[0-9a-f]{40}$")
+        with self.assertRaisesRegex(ValueError, "non-JIT|without a JIT"):
+            run.commands_for(Path("."), baselines=True, mode="JIT")
+
+    def test_swapped_build_or_changed_executable_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for mode in run.ROSTERS:
+                for path, *_ in run.commands_for(root, mode=mode).values():
+                    path.parent.mkdir(exist_ok=True, parents=True)
+                    path.write_bytes(mode.encode())
+                if mode == "JIT":
+                    (root / "bin-jit/brainfly/Brainfly.dll").touch()
+                run.record_build(root, mode, "a" * 40)
+                self.assertEqual(run.built_revision(root, mode), "a" * 40)
+            (root / "bin/build.json").write_bytes((root / "bin-jit/build.json").read_bytes())
+            with self.assertRaisesRegex(ValueError, "build changed"):
+                run.built_revision(root, "non-JIT")
+            for name in ["turbofuck", "tritium", "brainfly/Brainfly.dll"]:
+                path = root / "bin-jit" / name
+                original = path.read_bytes()
+                path.write_bytes(b"other")
+                with self.assertRaisesRegex(ValueError, "build changed"):
+                    run.built_revision(root, "JIT")
+                path.write_bytes(original)
+
     def test_optional_baselines_are_version_checked(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -103,12 +144,25 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(execute.call_args.kwargs["input"], b"123")
             return status
 
-    def test_require_the_exact_byte_except_for_the_bfrs_timer(self):
+    def test_only_remove_mandatory_cli_output(self):
         self.assertEqual(self.measure("naive-c"), "match")
         self.assertEqual(self.measure("bropt", b"\xc3\x8a"), "different")
         self.assertEqual(self.measure("bfrs", b"\xca\nExecuted in 1.25ms\n"), "match")
         self.assertEqual(self.measure("bfrs", b"\xca\nExecuted in 1.25ms\nextra"), "different")
         self.assertEqual(self.measure("tritium", b"\xca\nExecuted in 1.25ms\n"), "different")
+        self.assertEqual(self.measure("rbfj", b"\xca\n"), "match")
+        self.assertEqual(self.measure("rbfj", b"\xca"), "different")
+        self.assertEqual(self.measure("rbfj", b"\xca\n\n"), "different")
+        self.assertEqual(self.measure("cranefack", b"\xca\n"), "different")
+        self.assertEqual(self.measure("cranefack", stderr=b"diagnostic"), "stderr")
+
+    def test_capped_measurements_preserve_every_byte(self):
+        with patch.object(run, "read_prefix", return_value=("match", 2, b"\xca\n")):
+            for name in ("bfrs", "rbfj", "turbofuck"):
+                self.assertEqual(run.measure(name, [name], Path("test.b"), b"", digest(b"\xca\n"), 2),
+                                 ("match", 2))
+                with self.assertRaises(ValueError):
+                    run.measure(name, [name], Path("test.b"), b"x", "", 2)
 
     def test_distinguish_failures(self):
         self.assertEqual(self.measure(code=-signal.SIGSEGV), "crash")
