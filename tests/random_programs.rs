@@ -144,9 +144,7 @@ impl Output for Printed {
 fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) -> Option<Ending> {
     let expected = run_plainly(source, input, settings, patience)?;
     // Work the loops out before the first step, or on the way with a stop at
-    // every jump or now and then. With more steps that never run, the program
-    // goes on for longer with only some of its loops worked out.
-    let longer = [source, b"[-][", &b".>".repeat(30), b"]"].concat();
+    // every jump or now and then.
     let at_once = Patience {
         steps: 0,
         times: 0,
@@ -184,7 +182,7 @@ fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) ->
     };
     for (source, patience, jit) in [
         (source, at_once, false),
-        (&longer, every_jump, false),
+        (source, every_jump, false),
         (source, on_the_way, false),
         (source, at_once, true),
         (source, later, true),

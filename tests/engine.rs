@@ -75,6 +75,24 @@ fn every_command_does_its_job() {
 }
 
 #[test]
+fn a_program_can_run_again_with_or_without_machine_code() {
+    let [_, mut program] = both(",[>+++[->+<]<-]>>.");
+    program.patience.steps = 0;
+    for (jit, number) in [
+        (false, 11),
+        (true, 12),
+        (true, 13),
+        (false, 14),
+        (false, 15),
+    ] {
+        let settings = Settings { jit, ..tape(150) };
+        let mut output = Vec::new();
+        machine::run(&mut program, &settings, &mut &[number][..], &mut output).unwrap();
+        assert_eq!(output, [number * 3]);
+    }
+}
+
+#[test]
 fn loops_nest() {
     assert_eq!(prints("++[>+++[>++++[>+<-]<-]<-]>>>."), [2 * 3 * 4]);
     // The inner loop prints as well, so nothing here can be worked out at once.

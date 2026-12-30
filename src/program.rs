@@ -293,10 +293,13 @@ pub struct Patience {
     /// all loops are worked out at once.
     pub steps: u32,
     /// How many steps to run for each one there is to work out. It takes about
-    /// as long to work a step out as to run it this many times.
+    /// as long to work a step out as to run it this many times. A loop with input
+    /// or output has to wait three times as long, because it doesn't become as
+    /// fast, and much of a large one may never run.
     pub times: u32,
-    /// How many more steps to count than there are. Working out even the
-    /// smallest loop takes a while, because that code has to be loaded first.
+    /// How many more steps to count than there are, because even the smallest loop
+    /// takes a while. For the first one it's four times as many: that code has to
+    /// be loaded then.
     pub extra: u32,
     /// How many steps to run in a loop that no other one is around before it
     /// becomes simple machine code. A large loop has to run more of them, because
@@ -323,7 +326,7 @@ impl Default for Patience {
         Self {
             steps: 1024,
             times: 4,
-            extra: 4096,
+            extra: 256,
             draft: 1536,
             worth: 200,
             first: 250_000,
@@ -333,8 +336,7 @@ impl Default for Patience {
     }
 }
 
-/// An outermost loop without input or output. It's worked out together with
-/// all loops in it.
+/// A loop that's worked out together with all loops in it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Region {
     start: usize,
@@ -346,22 +348,41 @@ struct Region {
     worked_out: bool,
 }
 
+/// Which of these regions a step is in.
+fn region_of(regions: &[Region], step: usize) -> Option<usize> {
+    let next = regions.partition_point(|region| region.start <= step);
+    let last = next.checked_sub(1)?;
+    (step <= regions[last].end).then_some(last)
+}
+
+/// Which routines the steps refer to. Interpreter routines can be reused.
+/// A JIT run builds new routines and counters from the original steps.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Prepared {
+    #[default]
+    Plain,
+    Regions,
+    All,
+    Jit,
+}
+
 /// A parsed program.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Program<'a> {
     source: &'a [u8],
-    pub steps: Vec<Step>,
-    pub transfers: Vec<Transfer>,
+    // The engine relies on the bounds and jumps proved by the parser.
+    pub(crate) steps: Vec<Step>,
+    pub(crate) transfers: Vec<Transfer>,
     pub(crate) nests: Vec<Nest>,
     /// The step to go on with after each nest.
     pub(crate) after: Vec<usize>,
     pub(crate) blocks: Vec<Block>,
     pub patience: Patience,
+    /// The outermost loops without input or output, in order.
     regions: Vec<Region>,
-    has_regions: bool,
-    /// How many steps ran.
-    ran: u64,
-    worked_out: bool,
+    /// The loops with input or output that no other is around, in order.
+    outer: Vec<Region>,
+    prepared: Prepared,
 }
 
 impl<'a> Program<'a> {
@@ -369,6 +390,21 @@ impl<'a> Program<'a> {
     #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
     pub fn parse(source: &'a [u8]) -> Result<Self, Vec<Unmatched>> {
         Parser::<false>::new(source).read().0
+    }
+
+    /// A draft needs the original steps. Neither engine can reuse the
+    /// references to routines left by a previous JIT run.
+    pub(crate) fn begin(&mut self, jit: bool) {
+        if self.prepared == Prepared::Jit || (jit && self.prepared != Prepared::Plain) {
+            self.restore();
+        }
+    }
+
+    #[cold]
+    fn restore(&mut self) {
+        let patience = self.patience;
+        *self = Self::parse(self.source).expect("the same source parsed before");
+        self.patience = patience;
     }
 
     /// Where one of the moves of a step is in the source, after this many others.
@@ -501,11 +537,12 @@ impl<'a> Program<'a> {
         }))
     }
 
-    /// Finds the outermost loops without I/O, unless that has been done before.
+    /// Finds the loops to work out, unless that has been done before.
     fn find_regions(&mut self) {
-        if std::mem::replace(&mut self.has_regions, true) {
+        if self.prepared != Prepared::Plain {
             return;
         }
+        self.prepared = Prepared::Regions;
         // The loops around a step, and how much I/O came before each.
         let mut around = Vec::new();
         let mut io = 0;
@@ -515,18 +552,22 @@ impl<'a> Program<'a> {
                 Action::Open { .. } | Action::Divide { .. } => around.push((end, io)),
                 Action::Close(start) => {
                     let start = start as usize;
-                    let this = around.pop_if(|&mut (first, _)| first == start);
-                    if this != Some((start, io)) {
+                    let Some((_, before)) = around.pop_if(|&mut (first, _)| first == start) else {
                         continue;
-                    }
-                    while self.regions.pop_if(|inner| inner.start > start).is_some() {}
-                    self.regions.push(Region {
+                    };
+                    let region = Region {
                         start,
                         end,
                         alone: around.is_empty(),
                         ran: 0,
                         worked_out: false,
-                    });
+                    };
+                    if before == io {
+                        while self.regions.pop_if(|inner| inner.start > start).is_some() {}
+                        self.regions.push(region);
+                    } else if region.alone {
+                        self.outer.push(region);
+                    }
                 }
                 _ => {}
             }
@@ -534,72 +575,99 @@ impl<'a> Program<'a> {
     }
 
     /// Notes that the program ran as many steps as [`Patience`] says, and this
-    /// one was the last. Then it may be worth it to work out the loops around it,
-    /// or even everything. Returns whether nothing is left to work out.
-    pub(crate) fn has_run(&mut self, step: usize) -> bool {
+    /// one was the last. Then it may be worth it to work out the loops around it.
+    pub(crate) fn has_run(&mut self, step: usize) {
+        self.find_regions();
         let Patience {
             steps,
             times,
             extra,
             ..
         } = self.patience;
-        self.find_regions();
-        let worth =
-            |ran: u64, length: usize| ran >= (length as u64 + u64::from(extra)) * u64::from(times);
-        self.ran += u64::from(steps);
-        // Much of a program may never run, so all of it has to wait twice as long.
-        if worth(self.ran / 2, self.steps.len()) {
-            self.work_out();
-        } else if let Some(last) = self
-            .regions
-            .partition_point(|region| region.start <= step)
-            .checked_sub(1)
-            && step <= self.regions[last].end
+        let first = self.nests.is_empty();
+        let extra = u64::from(extra) * if first { 4 } else { 1 };
+        let worth = |region: &mut Region, times: u64| {
+            region.ran = region.ran.saturating_add(u64::from(steps));
+            let size = (region.end - region.start) as u64 + extra;
+            region.ran >= size.saturating_mul(times)
+                && !std::mem::replace(&mut region.worked_out, true)
+        };
+        let times = u64::from(times);
+        if let Some(index) = region_of(&self.outer, step)
+            && worth(&mut self.outer[index], 3 * times)
         {
-            let region = &mut self.regions[last];
-            region.ran += u64::from(steps);
-            if !region.worked_out && worth(region.ran, region.end - region.start) {
-                self.work_out_region(last);
-            }
+            let Region { start, end, .. } = self.outer[index];
+            self.work_out_within(start..end + 1);
+        } else if let Some(index) = region_of(&self.regions, step)
+            && worth(&mut self.regions[index], times)
+        {
+            self.work_out_region(self.regions[index]);
         }
-        self.worked_out
+    }
+
+    /// The step after the loop that this one is in and that no other is around, if
+    /// there's nothing left to work out in it.
+    pub(crate) fn worked_out(&self, step: usize) -> Option<usize> {
+        if self.prepared == Prepared::All {
+            return Some(self.steps.len());
+        }
+        let region = match region_of(&self.outer, step) {
+            Some(index) => &self.outer[index],
+            None => &self.regions[region_of(&self.regions, step)?],
+        };
+        region.worked_out.then_some(region.end + 1)
     }
 
     /// Works out all loops. The original steps stay in place, so an optimized
     /// loop can fall through to its body if its assumptions fail, and a program
     /// that's already running can go on from any step.
     pub fn work_out(&mut self) {
-        if self.worked_out {
-            return;
+        match self.prepared {
+            Prepared::All => return,
+            Prepared::Plain => {}
+            _ => self.restore(),
         }
-        self.worked_out = true;
         self.find_regions();
-        for index in 0..self.regions.len() {
-            if !self.regions[index].worked_out {
-                self.work_out_region(index);
+        self.work_out_within(0..self.steps.len());
+        self.prepared = Prepared::All;
+    }
+
+    /// Works out the loops in some steps that no other loop is around.
+    fn work_out_within(&mut self, steps: Range<usize>) {
+        let first = self
+            .regions
+            .partition_point(|region| region.start < steps.start);
+        let last = self
+            .regions
+            .partition_point(|region| region.start < steps.end);
+        for index in first..last {
+            if !std::mem::replace(&mut self.regions[index].worked_out, true) {
+                self.work_out_region(self.regions[index]);
             }
         }
-        // What's left are loops with I/O and the steps outside of loops.
+        // What's left are loops with I/O and the steps between loops.
         let known = self.nests.len();
-        let regions = std::mem::take(&mut self.regions);
-        let mut starts = Starts::new(0..self.steps.len());
+        let mut starts = Starts::new(steps.clone());
         for (index, nest) in self.nests.iter().enumerate() {
-            starts.set(nest.start, index);
+            if steps.contains(&nest.start) {
+                starts.set(nest.start, index);
+            }
         }
+        let regions = std::mem::take(&mut self.regions);
         let mut nests = std::mem::take(&mut self.nests);
         // Inner loops first, and none that are in a region.
-        let mut before = self.steps.len();
-        for region in regions.iter().rev() {
+        let mut before = steps.end;
+        for region in regions[first..last].iter().rev() {
             nest::find(self, &mut nests, &mut starts, region.end + 1..before, false);
             before = region.start;
         }
-        nest::find(self, &mut nests, &mut starts, 0..before, false);
+        nest::find(self, &mut nests, &mut starts, steps.start..before, false);
         for nest in &mut nests[known..] {
             // Only a loop without I/O can repeat itself.
             nest.repeats = false;
         }
         starts.retain(|index| !nests[index].repeats);
-        let blocks = self.find_blocks(&nests, &starts, 0..self.steps.len(), &regions, 0);
+        let blocks = self.find_blocks(&nests, &starts, steps, &regions[first..last], 0);
         self.regions = regions;
         self.install(nests, known, blocks);
         for nest in 0..known {
@@ -610,6 +678,7 @@ impl<'a> Program<'a> {
     /// Works out a loop and those in it for the JIT, except for the ones that have
     /// been before. The loop's rounds may repeat.
     pub(crate) fn work_out_loop(&mut self, start: usize, end: usize, repeats: bool) {
+        self.prepared = Prepared::Jit;
         let known = self.nests.len();
         let mut nests = std::mem::take(&mut self.nests);
         let mut starts = Starts::new(start..end);
@@ -645,12 +714,10 @@ impl<'a> Program<'a> {
     }
 
     /// Works out a loop without I/O and all loops in it.
-    fn work_out_region(&mut self, region: usize) {
-        let region = &mut self.regions[region];
-        region.worked_out = true;
+    fn work_out_region(&mut self, region: Region) {
         let Region {
             start, end, alone, ..
-        } = *region;
+        } = region;
         let known = self.nests.len();
         let mut nests = std::mem::take(&mut self.nests);
         let mut starts = Starts::new(start..end);
@@ -807,6 +874,42 @@ mod tests {
             .iter()
             .map(|unmatched| (unmatched.bracket, unmatched.offset))
             .collect()
+    }
+
+    #[test]
+    fn only_loops_that_run_for_a_while_are_worked_out() {
+        // Two loops with output, each with one that has none.
+        let source = b"+[.>+[>++[->+<]<-]<-]+[.>+[>++[->+<]<-]<-]";
+        let mut program = Program::parse(source).unwrap();
+        let before = program.clone();
+        let is_open = |&step: &usize| matches!(before.steps[step].action, Action::Open { .. });
+        let loops: Vec<_> = (0..before.steps.len()).filter(is_open).collect();
+        let [first, inner, second, _] = loops[..] else {
+            panic!("{loops:?}");
+        };
+        let after = before.last(first) + 1;
+        // Of the first, the inner loop has its turn before the one around it.
+        let mut looks = 0;
+        while program.steps == before.steps && looks < 10 {
+            assert_eq!(program.worked_out(inner), None);
+            program.has_run(inner);
+            looks += 1;
+        }
+        assert!((2..10).contains(&looks), "{looks}");
+        assert_eq!(program.worked_out(inner), None);
+        assert_eq!(program.nests.len(), 1);
+        assert_eq!(program.nests[0].start, inner);
+        while program.worked_out(inner).is_none() && looks < 50 {
+            program.has_run(first + 1);
+            looks += 1;
+        }
+        assert!((5..50).contains(&looks), "{looks}");
+        assert_eq!(program.worked_out(first), Some(after));
+        // The second one never ran.
+        assert_eq!(program.steps[after..], before.steps[after..]);
+        for step in [0, after, second] {
+            assert_eq!(program.worked_out(step), None);
+        }
     }
 
     #[test]

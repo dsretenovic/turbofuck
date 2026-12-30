@@ -158,6 +158,7 @@ pub fn run(
     input: &mut dyn Read,
     output: &mut dyn Output,
 ) -> Result<(), Stop> {
+    program.begin(settings.jit && jit::SUPPORTED);
     let result = match settings.cell_size {
         CellSize::Bits8 => execute::<u8>(program, settings, input, output),
         CellSize::Bits16 => execute::<u16>(program, settings, input, output),
@@ -190,8 +191,8 @@ fn execute<C: Cell>(
     }
 }
 
-/// Runs a program a few steps at a time, until its loops are worked out as far
-/// as that's worth it, and then the rest in one go.
+/// Runs a program a few steps at a time. Once an outermost loop has been
+/// worked out, the interpreter can run to its end without counting steps.
 fn without_jit<C: Cell>(
     program: &mut Program,
     tape: &mut Tape<C>,
@@ -200,13 +201,24 @@ fn without_jit<C: Cell>(
 ) -> Result<(), Stop> {
     let mut nests = Vec::new();
     let mut learned = nest::Learned::default();
-    let mut early = 0..EARLY;
-    let mut limit = program.patience.steps;
+    let mut early = Some(EARLY);
+    let limit = program.patience.steps;
     if limit == 0 {
-        io.be_prompt()?;
         program.work_out();
     }
-    loop {
+    let count = program.steps.len();
+    while place.step < count {
+        let until = program.worked_out(place.step);
+        // A worked-out loop can take any amount of time, even if it has
+        // no special routine or was prepared on a previous run.
+        if let Some(left) = early {
+            if left == 0 || until.is_some() || !program.nests.is_empty() {
+                io.be_prompt()?;
+                early = None;
+            } else {
+                early = Some(left - 1);
+            }
+        }
         let new = program.nests[nests.len()..].iter();
         nests.extend(new.map(|nest| nest::Routines::new(nest, None)));
         let mut run = Run {
@@ -215,24 +227,20 @@ fn without_jit<C: Cell>(
             nests: &nests,
             shared: &mut nest::Shared::new(program, io, &mut learned),
         };
-        if limit == 0 {
-            return run.run::<TO_THE_END>(place).map(|_| ());
+        if let Some(until) = until {
+            place = run.run::<TO_THE_END>(Place { until, ..place })?;
+            continue;
         }
         place = run.steps(Place {
             left: limit,
             ..place
         })?;
-        if place.step >= program.steps.len() {
-            return Ok(());
+        if place.step >= count {
+            break;
         }
-        if program.has_run(place.last) {
-            limit = 0;
-        }
-        // A loop that's worked out can take any amount of time.
-        if limit == 0 || !program.nests.is_empty() || early.next().is_none() {
-            io.be_prompt()?;
-        }
+        program.has_run(place.last);
     }
+    Ok(())
 }
 
 /// Runs a program one step after the other, and turns each loop that takes a
@@ -263,6 +271,9 @@ fn with_drafts<C: Cell>(
         let end = steps.end;
         let mut shared = nest::Shared::new(program, io, &mut learned);
         let Some(draft) = jit::Draft::new(&mut shared, tape, steps) else {
+            // A previous draft may have changed earlier loops. The step
+            // numbers are the same in the original program.
+            program.begin(false);
             return without_jit(program, tape, io, place);
         };
         place = with_draft(program, tape, io, &mut learned, &mut nests, draft, place)?;
@@ -486,14 +497,14 @@ struct Place {
     step: usize,
     /// How many steps it can take, if there's a limit.
     left: u32,
-    /// The step where an experiment stops, or at the first one after it.
+    /// The step where it stops if there's no limit, or at the first one after it.
     until: usize,
     /// The step that took the last of `left`.
     last: usize,
 }
 
-/// How to run: without a limit, for some steps, or for some steps as an
-/// experiment, which takes no shortcuts through whole loops.
+/// How to run: up to a step, for some steps, or both as an experiment, which
+/// takes no shortcuts through whole loops.
 const TO_THE_END: u8 = 0;
 const SOME: u8 = 1;
 const RECORD: u8 = 2;
@@ -522,6 +533,10 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
             shared,
         } = self;
         let program = *program;
+        let steps = match MODE {
+            SOME => &program.steps,
+            _ => &program.steps[..place.until],
+        };
         // As a copy, it stays in registers. Otherwise every step would load it.
         let tape = &mut Tape {
             cells: &mut *tape.cells,
@@ -539,7 +554,7 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
             Edge::Left(moves) => Stop::BeforeTape(program.offset(step, moves)),
             Edge::Right(moves) => Stop::AfterTape(program.offset(step, moves)),
         };
-        let mut step = program.steps.get(next);
+        let mut step = steps.get(next);
         // Where the steps it can take would end if there were no jumps. Each jump
         // moves that along, so all other steps get by without counting. A jump is
         // also where it stops then.
@@ -557,7 +572,7 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
                     goal += to as isize - after;
                 }
                 next = to;
-                step = program.steps.get(next);
+                step = steps.get(next);
                 continue;
             }};
         }
@@ -604,7 +619,7 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
         // shared fetch would wait for the cell every time.
         while let Some(&Step { by, action }) = step {
             if MODE == RECORD {
-                if place.left == 0 || next >= place.until {
+                if place.left == 0 {
                     break;
                 }
                 place.left -= 1;
@@ -768,7 +783,7 @@ impl<C: Cell> Run<'_, '_, '_, '_, C> {
                 }
             }
             next += 1;
-            step = program.steps.get(next);
+            step = steps.get(next);
         }
         (place.pointer, place.step) = (pointer, next);
         Ok(place)
@@ -878,7 +893,7 @@ impl<C: Cell> LoopCache<C> {
         let place = Place {
             step: start + 1,
             left: EXPERIMENT,
-            until: usize::MAX,
+            until: program.steps.len(),
             ..Place::default()
         };
         // Where it ends doesn't matter, only what it saves on the way.
