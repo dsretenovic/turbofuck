@@ -387,12 +387,12 @@ impl Writer<'_> {
             }
             Action::Open { left, right, .. } => self.open(index, (left, right)),
             Action::Scan { end, change } => {
-                last = self.search(index, end as usize, change, 0);
+                last = self.search(index, end as usize, change, None);
             }
             Action::ReturnScan { turn: end, .. } => {
-                last = self.search(index, end as usize, 0, 0);
+                last = self.search(index, end as usize, 0, None);
             }
-            Action::Hunt { end, plus } => last = self.search(index, end as usize, 0, plus),
+            Action::Hunt { end, plus } => last = self.search(index, end as usize, 0, Some(plus)),
             Action::Divide { end, division } => {
                 last = end as usize;
                 self.divide(index, last, division);
@@ -709,9 +709,13 @@ impl Writer<'_> {
     /// way. Or it adds a number to its cell, and takes that back from the first
     /// one that holds just that. Returns the last step this is for, which isn't
     /// the loop's end if it's too much for a search.
-    fn search(&mut self, start: usize, end: usize, change: u32, plus: u32) -> usize {
-        let step = if plus == 0 { end } else { end - 1 };
+    fn search(&mut self, start: usize, end: usize, change: u32, hunt: Option<u32>) -> usize {
+        // A hunt moves before the final addition, even when the additions
+        // cancel as in [+-<-+]. A scan moves at the closing bracket.
+        let step = end - usize::from(hunt.is_some());
+        let plus = hunt.unwrap_or(0);
         let by = self.program.steps[step].by;
+        debug_assert_ne!(by, 0);
         let (left, right) = (by < 0, by > 0);
         let moves = if plus == 0 { 1 } else { NEAR };
         if change != 0 || !self.is_near(step, moves) {

@@ -361,9 +361,17 @@ impl Random {
         };
         source.push(b'[');
         source.extend(std::iter::repeat_n(give, count));
+        // Even when both additions cancel, the move between them remains.
+        let cancel = self.below(8) == 0;
+        if cancel {
+            source.extend(std::iter::repeat_n(take, count));
+        }
         self.shift(by, source);
         let other = usize::from(self.below(16) == 0);
         source.extend(std::iter::repeat_n(take, count + other));
+        if cancel {
+            source.extend(std::iter::repeat_n(give, count));
+        }
         source.push(b']');
     }
 
@@ -1003,6 +1011,22 @@ fn searches_along_a_row_find_the_same_cells_with_every_shortcut() {
 #[test]
 fn ways_out_and_back_do_the_same_all_at_once() {
     compare_pieces(0x6c61_7073_6c61_7073, |random, source| random.lap(source));
+}
+
+#[test]
+fn a_search_still_moves_when_its_additions_cancel() {
+    let settings = Settings {
+        tape: NonZeroUsize::new(150).unwrap(),
+        ..Settings::default()
+    };
+    // The search goes back over two nonzero cells. It either runs off the
+    // tape at the '<' or stops at the extra zero cell at the beginning.
+    for (source, expected) in [
+        (b",[>[]+[+-<-+]]".as_slice(), Ending::BeforeTape(9)),
+        (b">,[>[]+[+-<-+]].", Ending::Finished),
+    ] {
+        assert_eq!(compare(source, &[3], &settings, 100), Some(expected));
+    }
 }
 
 #[test]
