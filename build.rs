@@ -1,5 +1,5 @@
-//! What's special about Macs with Apple silicon, where turbofuck starts in its
-//! own way.
+//! Which computers get the JIT, and what's special about Macs with Apple silicon,
+//! where turbofuck starts in its own way.
 //!
 //! Before a program starts, macOS maps its file and adjusts the addresses in it.
 //! It loads the rest in pages of 16 KB when they're first used. For a short
@@ -9,14 +9,24 @@ use std::env;
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rustc-check-cfg=cfg(apple_silicon)");
+    println!("cargo::rustc-check-cfg=cfg(apple_silicon, jit)");
     let target = |name| env::var(format!("CARGO_CFG_TARGET_{name}")).unwrap_or_default();
-    if target("OS") != "macos" || target("ARCH") != "aarch64" {
+    let (os, arch) = (target("OS"), target("ARCH"));
+    // The assembler writes instructions as little-endian words and passes
+    // pointers in 64-bit registers.
+    let supported = arch == "aarch64"
+        && (os == "macos" || os == "linux")
+        && target("ENDIAN") == "little"
+        && target("POINTER_WIDTH") == "64";
+    if supported && env::var_os("CARGO_FEATURE_JIT").is_some() {
+        println!("cargo::rustc-cfg=jit");
+    }
+    if os != "macos" || arch != "aarch64" {
         return;
     }
     // Functions that nearly every program needs go in a section of their own
-    // there, `__start`, so they share a few pages. So do the ones for a draft, in
-    // `__draft`.
+    // there, `__start`, so they share a few pages. The draft compiler and the
+    // interpreter's loop routines each have their own section too.
     println!("cargo::rustc-cfg=apple_silicon");
     for section in ["__start", "__draft", "__nests"] {
         println!("cargo::rustc-link-arg-bins=-Wl,-sectalign,__TEXT,{section},0x4000");

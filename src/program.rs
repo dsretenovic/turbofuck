@@ -13,10 +13,7 @@ use std::fmt;
 use std::ops::Range;
 
 // Some of it is only for the JIT.
-#[cfg_attr(
-    not(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(jit), allow(dead_code))]
 pub(crate) mod nest;
 mod parser;
 use nest::{Block, Nest, Starts};

@@ -11,17 +11,14 @@ use std::sync::atomic::Ordering::{Relaxed, Release};
 use crate::program::nest::Nest;
 use crate::program::{Action, Division, Program, Step, Transfer};
 
-#[cfg(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos")))]
+#[cfg(jit)]
 mod jit;
-#[cfg(not(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"))))]
+#[cfg(not(jit))]
 #[path = "machine/no_jit.rs"]
 #[allow(dead_code)]
 mod jit;
 // Some of it is only for the JIT.
-#[cfg_attr(
-    not(all(target_arch = "aarch64", any(target_os = "linux", target_os = "macos"))),
-    allow(dead_code)
-)]
+#[cfg_attr(not(jit), allow(dead_code))]
 mod nest;
 
 /// How many bits a cell has. Its value wraps around at both ends.

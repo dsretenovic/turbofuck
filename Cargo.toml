@@ -18,6 +18,12 @@ name = "turbofuck"
 name = "turbofuck"
 path = "src/main.rs"
 
+[features]
+default = ["jit"]
+# Compiles loops while a program runs, on 64-bit ARM. Without it turbofuck only
+# interprets.
+jit = []
+
 [dependencies]
 anstream = "1.0.0"
 clap = { version = "4.6.10", features = ["derive"] }

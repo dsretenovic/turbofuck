@@ -1,4 +1,5 @@
-//! For computers that turbofuck can't write machine code for.
+//! For computers that turbofuck can't write machine code for, and for builds without
+//! the feature `jit`.
 
 use std::ops::Range;
 
