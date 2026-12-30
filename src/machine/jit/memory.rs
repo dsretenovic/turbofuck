@@ -65,14 +65,29 @@ impl Memory {
         self.start.addr() + self.used
     }
 
+    /// The first draft can fall back to the interpreter if the system denies
+    /// executable memory. Later changes must restore execute permission before
+    /// returning to code already in this block.
+    fn publish(&self) -> bool {
+        // SAFETY: the entire block is still mapped and is no longer being written.
+        let ready = unsafe { system::allow(self.start, RUN) };
+        assert!(
+            ready || self.used == 0,
+            "lost permission to run existing code"
+        );
+        ready
+    }
+
     /// Replaces an instruction of some code that has been added.
     pub fn replace(&mut self, address: usize, instruction: u32) {
         let place = self.start.with_addr(address);
         // SAFETY: as for `add`.
         unsafe {
-            system::allow(self.start, WRITE);
+            if !system::allow(self.start, WRITE) {
+                return;
+            }
             place.cast::<u32>().write(instruction);
-            system::allow(self.start, RUN);
+            self.publish();
             system::renew(place, size_of::<u32>());
         }
     }
@@ -89,9 +104,13 @@ impl Memory {
         // more written: whoever calls this is part of the engine.
         unsafe {
             let place = self.start.add(self.used);
-            system::allow(self.start, WRITE);
+            if !system::allow(self.start, WRITE) {
+                return None;
+            }
             let written = write(slice::from_raw_parts_mut(place.cast(), room));
-            system::allow(self.start, RUN);
+            if !self.publish() {
+                return None;
+            }
             let (count, result) = written?;
             let size = count * size_of::<u32>();
             system::renew(place, size);
@@ -127,8 +146,9 @@ mod system {
     pub const FLAGS: c_int = 0x1000 | 0x800;
 
     /// Lets this thread either write the code or run it.
-    pub unsafe fn allow(_: *mut u8, what: c_int) {
+    pub unsafe fn allow(_: *mut u8, what: c_int) -> bool {
         unsafe { pthread_jit_write_protect_np(c_int::from(what == RUN)) }
+        true
     }
 
     /// Makes the processor read this code again.
@@ -152,9 +172,8 @@ mod system {
     pub const FLAGS: c_int = 0x20;
 
     /// Lets the process either write the code or run it.
-    pub unsafe fn allow(start: *mut u8, what: c_int) {
-        let done = unsafe { mprotect(start.cast(), Memory::SIZE, READ | what) };
-        assert_eq!(done, 0, "the system doesn't allow machine code");
+    pub unsafe fn allow(start: *mut u8, what: c_int) -> bool {
+        unsafe { mprotect(start.cast(), Memory::SIZE, READ | what) == 0 }
     }
 
     /// Makes the processor read this code again.
