@@ -525,6 +525,8 @@ impl Draft {
                 counters.add(index),
             )
         };
+        #[cfg(test)]
+        tests::RAN_DRAFT.set(true);
         if let Some(stop) = shared.io.stop.take() {
             return Err(stop);
         }
@@ -594,6 +596,8 @@ pub unsafe fn enter<C: Cell>(
         let code = std::mem::transmute::<usize, Code<C>>(code);
         let room = shared.io.room;
         let end = code(cells.add(pointer), cells, cells.add(len), shared, room);
+        #[cfg(test)]
+        tests::RAN_OPTIMIZED.set(true);
         if end.is_null() {
             LEFT
         } else {
@@ -753,4 +757,44 @@ unsafe extern "C" fn leave<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, exi
         }
     }
     std::ptr::null_mut()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use crate::machine::{Settings, run};
+    use crate::program::{Patience, Program};
+
+    thread_local! {
+        pub(super) static RAN_DRAFT: Cell<bool> = const { Cell::new(false) };
+        pub(super) static RAN_OPTIMIZED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    // Comparing output alone would also pass if every draft fell back to the
+    // interpreter. Check that both kinds of machine code actually returned.
+    #[test]
+    fn hot_loops_run_both_kinds_of_machine_code() {
+        let mut program = Program::parse(b",[.>+++[->+<]<-]>>.").unwrap();
+        program.patience = Patience {
+            draft: 0,
+            worth: 0,
+            first: 0,
+            rounds: 0,
+            ..Patience::default()
+        };
+        for jit in [false, true] {
+            RAN_DRAFT.set(false);
+            RAN_OPTIMIZED.set(false);
+            let mut output = Vec::new();
+            let settings = Settings {
+                jit,
+                ..Settings::default()
+            };
+            run(&mut program, &settings, &mut &[100][..], &mut output).unwrap();
+            assert_eq!(output, (1..=100).rev().chain([44]).collect::<Vec<_>>());
+            assert_eq!(RAN_DRAFT.get(), jit);
+            assert_eq!(RAN_OPTIMIZED.get(), jit);
+        }
+    }
 }
