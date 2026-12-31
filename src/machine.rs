@@ -341,21 +341,21 @@ fn until_worth_it(
             outer = end;
             end = program.last(end) + 1;
         }
-        all += some;
-        here = if outer == before { here + some } else { 0 };
+        // A final sample can take the count past even the largest threshold.
+        let ran = u64::from(some);
+        all += ran;
+        here = if outer == before { here + ran } else { 0 };
         let size = end - outer;
         let worth = if first {
-            draft.saturating_mul((size / 512).max(1) as u32)
+            u64::from(draft) * (size / 512).max(1) as u64
         } else {
             0
         };
         if outer == place.step || here < worth && all / 2 < worth {
             continue;
         }
-        // Loops that follow a small one share its code.
-        while end < count && end - outer < 256 {
-            end = program.last(end) + 1;
-        }
+        // A later loop can be arbitrarily large and never run at all.
+        // Leave it to the interpreter until it earns its own draft.
         return Ok(Some(outer..end));
     }
 }
@@ -1346,6 +1346,27 @@ impl<'a> Input<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_stops_before_the_next_loop_even_at_the_largest_threshold() {
+        let mut program = Program::parse(b"[.-][.>+<]").unwrap();
+        let first_end = program.last(0) + 1;
+        assert!(first_end < program.steps.len());
+        // Emulate jumps back to the first loop's body without actually
+        // running billions of steps.
+        for draft in [0, 1536, u32::MAX] {
+            program.patience.draft = draft;
+            let mut samples = 0;
+            let steps = until_worth_it(&program, &mut Place::default(), 0, &mut |place| {
+                samples += 1;
+                assert!(samples <= 7);
+                Ok(Place { step: 1, ..place })
+            })
+            .unwrap();
+            assert_eq!(steps, Some(0..first_end));
+            assert_eq!(samples, draft.div_ceil((draft / 6).max(1)).max(1));
+        }
+    }
 
     #[test]
     fn replay_requires_the_same_loop_and_all_the_same_cells() {
