@@ -455,10 +455,11 @@ impl Draft {
         seen
     }
 
-    /// Lets a loop run with its routine from its next round on.
-    pub fn link<C: Cell>(&mut self, nest: &Nest, jit: &mut Jit) {
+    /// Lets a loop run with its routine from its next round on. On failure
+    /// the engine must not enter this draft again.
+    pub fn link<C: Cell>(&mut self, nest: &Nest, jit: &mut Jit) -> bool {
         let Some(memory) = &mut jit.memory else {
-            return;
+            return false;
         };
         let place = |step: usize| self.places[step - self.steps.start].at as usize;
         let round = place(nest.start + 1);
@@ -475,9 +476,7 @@ impl Draft {
             let jump = code.call_at_round(nest.id as u32, self.round, round);
             Some((code.count()?, jump))
         });
-        if let Some((_, jump)) = added {
-            memory.replace(address, jump);
-        }
+        added.is_some_and(|(_, jump)| memory.replace(address, jump))
     }
 
     /// Goes on from a place until that's not possible any more.

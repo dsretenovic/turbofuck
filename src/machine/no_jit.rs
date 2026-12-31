@@ -55,7 +55,9 @@ impl Draft {
         None
     }
 
-    pub fn link<C: Cell>(&mut self, _: &Nest, _: &mut Jit) {}
+    pub fn link<C: Cell>(&mut self, _: &Nest, _: &mut Jit) -> bool {
+        false
+    }
 
     pub fn run<C: Cell>(
         &mut self,

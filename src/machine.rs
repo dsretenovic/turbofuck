@@ -271,12 +271,13 @@ fn with_drafts<C: Cell>(
         let end = steps.end;
         let mut shared = nest::Shared::new(program, io, &mut learned);
         let Some(draft) = jit::Draft::new(&mut shared, tape, steps) else {
-            // A previous draft may have changed earlier loops. The step
-            // numbers are the same in the original program.
-            program.begin(false);
-            return without_jit(program, tape, io, place);
+            break;
         };
         place = with_draft(program, tape, io, &mut learned, &mut nests, draft, place)?;
+        if place.step < end {
+            // The draft stopped early because a link failed.
+            break;
+        }
         // The memory for code is there now, which took most of the time.
         let mut run = |place| plain(program, tape, io, place);
         match until_worth_it(program, &mut place, end, &mut run)? {
@@ -284,6 +285,10 @@ fn with_drafts<C: Cell>(
             None => return Ok(()),
         }
     }
+    // The draft may have changed earlier loops. The original program has
+    // the same step numbers, so resume there with the current tape and I/O.
+    program.begin(false);
+    without_jit(program, tape, io, place)
 }
 
 /// Runs steps that aren't in a loop that has been worked out.
@@ -426,8 +431,10 @@ fn with_draft<C: Cell>(
                 learned.jit.after_draft(this, program, id);
             }
         }
-        if let Action::Nest(index) = program.steps[chosen.start].action {
-            draft.link::<C>(&program.nests[index as usize], &mut learned.jit);
+        if let Action::Nest(index) = program.steps[chosen.start].action
+            && !draft.link::<C>(&program.nests[index as usize], &mut learned.jit)
+        {
+            return Ok(place);
         }
     }
 }

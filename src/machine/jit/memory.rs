@@ -54,7 +54,12 @@ impl Memory {
                 0,
             )
         };
-        (start.addr() != usize::MAX).then_some(Self {
+        // Construct the owner only after mmap succeeds. Dropping one for a
+        // failed mapping would leave MAP_FAILED in LEFT for the next program.
+        if start.addr() == usize::MAX {
+            return None;
+        }
+        Some(Self {
             start: start.cast(),
             used: 0,
         })
@@ -65,31 +70,24 @@ impl Memory {
         self.start.addr() + self.used
     }
 
-    /// The first draft can fall back to the interpreter if the system denies
-    /// executable memory. Later changes must restore execute permission before
-    /// returning to code already in this block.
-    fn publish(&self) -> bool {
-        // SAFETY: the entire block is still mapped and is no longer being written.
-        let ready = unsafe { system::allow(self.start, RUN) };
-        assert!(
-            ready || self.used == 0,
-            "lost permission to run existing code"
-        );
-        ready
-    }
-
-    /// Replaces an instruction of some code that has been added.
-    pub fn replace(&mut self, address: usize, instruction: u32) {
+    /// Replaces an instruction after the draft has returned to the engine.
+    /// If it can't be made executable again, the draft must be abandoned.
+    pub fn replace(&mut self, address: usize, instruction: u32) -> bool {
         let place = self.start.with_addr(address);
-        // SAFETY: as for `add`.
+        let size = system::alignment();
+        let page = place.map_addr(|at| at & !(size - 1));
+        // SAFETY: this instruction is in the draft and none of it is running.
         unsafe {
-            if !system::allow(self.start, WRITE) {
-                return;
+            if !system::allow(page, size, WRITE) {
+                return false;
             }
             place.cast::<u32>().write(instruction);
-            self.publish();
+            if !system::allow(page, size, RUN) {
+                return false;
+            }
             system::renew(place, size_of::<u32>());
         }
+        true
     }
 
     /// Adds code and returns where it is. The function writes it into the room
@@ -99,23 +97,32 @@ impl Memory {
         &mut self,
         write: impl FnOnce(&mut [u32]) -> Option<(usize, T)>,
     ) -> Option<(usize, T)> {
-        let room = (Self::SIZE - self.used) / size_of::<u32>();
-        // SAFETY: nobody else knows of this room, and no code runs while there's
-        // more written: whoever calls this is part of the engine.
+        let left = Self::SIZE - self.used;
+        if left == 0 {
+            return None;
+        }
+        let room = left / size_of::<u32>();
+        // SAFETY: nobody else knows of this room. A call from machine code
+        // can compile another loop here. Keep its return address executable
+        // even if the system refuses permission for the new code.
         unsafe {
             let place = self.start.add(self.used);
-            if !system::allow(self.start, WRITE) {
+            if !system::allow(place, left, WRITE) {
                 return None;
             }
             let written = write(slice::from_raw_parts_mut(place.cast(), room));
-            if !self.publish() {
+            let size = written
+                .as_ref()
+                .map_or(0, |(count, _)| count * size_of::<u32>());
+            // On macOS restore execution on this thread even if writing failed.
+            if !system::allow(place, size, RUN) {
                 return None;
             }
-            let (count, result) = written?;
-            let size = count * size_of::<u32>();
+            let (_, result) = written?;
             system::renew(place, size);
-            // Each piece begins with a new line of the processor's cache.
-            self.used = (self.used + size).next_multiple_of(64).min(Self::SIZE);
+            self.used = (self.used + size)
+                .next_multiple_of(system::alignment())
+                .min(Self::SIZE);
             Some((place.addr(), result))
         }
     }
@@ -145,8 +152,13 @@ mod system {
     /// `MAP_ANON` and `MAP_JIT`.
     pub const FLAGS: c_int = 0x1000 | 0x800;
 
+    /// Each piece starts on a new cache line.
+    pub const fn alignment() -> usize {
+        64
+    }
+
     /// Lets this thread either write the code or run it.
-    pub unsafe fn allow(_: *mut u8, what: c_int) -> bool {
+    pub unsafe fn allow(_: *mut u8, _: usize, what: c_int) -> bool {
         unsafe { pthread_jit_write_protect_np(c_int::from(what == RUN)) }
         true
     }
@@ -161,9 +173,10 @@ mod system {
 mod system {
     use std::arch::asm;
 
-    use super::{Memory, READ, WRITE, c_int, c_void};
+    use super::{READ, WRITE, c_int, c_void};
 
     unsafe extern "C" {
+        fn getpagesize() -> c_int;
         fn mprotect(at: *mut c_void, size: usize, protection: c_int) -> c_int;
     }
 
@@ -171,9 +184,52 @@ mod system {
     /// `MAP_ANONYMOUS`
     pub const FLAGS: c_int = 0x20;
 
-    /// Lets the process either write the code or run it.
-    pub unsafe fn allow(start: *mut u8, what: c_int) -> bool {
-        unsafe { mprotect(start.cast(), Memory::SIZE, READ | what) == 0 }
+    /// Linux changes permissions for whole pages. Start every addition on
+    /// its own page so previously emitted code remains executable.
+    pub fn alignment() -> usize {
+        // SAFETY: getpagesize takes no arguments and always succeeds.
+        unsafe { getpagesize() as usize }
+    }
+
+    #[cfg(test)]
+    thread_local! {
+        static UNTIL_DENIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    pub unsafe fn allow(start: *mut u8, size: usize, what: c_int) -> bool {
+        #[cfg(test)]
+        if let n @ 1.. = UNTIL_DENIED.get() {
+            UNTIL_DENIED.set(n - 1);
+            if n == 1 {
+                return false;
+            }
+        }
+        unsafe { mprotect(start.cast(), size, READ | what) == 0 }
+    }
+
+    #[test]
+    fn denied_permissions_preserve_the_tape_and_pending_io() {
+        use crate::machine::{Settings, run};
+        use crate::program::Program;
+
+        let mut program = Program::parse(b",[.>+++[->+<]<,]>>.").unwrap();
+        let input = vec![b'A'; 160_001];
+        // Deny writing or running the draft, its link, the patched
+        // instruction, then the optimized loop called from the draft.
+        for n in 1..=8 {
+            UNTIL_DENIED.set(n);
+            let mut output = Vec::new();
+            run(
+                &mut program,
+                &Settings::default(),
+                &mut &input[..],
+                &mut output,
+            )
+            .unwrap();
+            assert_eq!(UNTIL_DENIED.get(), 0);
+            assert_eq!(output.pop(), Some(3));
+            assert_eq!(output, input);
+        }
     }
 
     /// Makes the processor read this code again.
