@@ -272,11 +272,15 @@ impl Draft {
     fn worth(&self, index: usize, program: &Program) -> u64 {
         let Loop { start, end, .. } = self.loops[index];
         let worth = worth(start, end, program);
-        if self.is_plain(index) {
-            worth
-        } else {
+        if !self.is_plain(index) {
             // About as long as it takes to compile it.
             5 * worth
+        } else if self.loops[index].inside == Inside::Searches {
+            // The draft counts the search as a single step, however many
+            // cells it visits. Give these loops an earlier chance.
+            worth / 4
+        } else {
+            worth
         }
     }
 
@@ -563,8 +567,10 @@ pub fn exits(nest: &Nest, program: &Program) -> u32 {
     (worth(nest.start, nest.end, program) / EXIT + 1).min(u32::MAX.into()) as u32
 }
 
-/// How many steps take as long as to leave the code.
-const EXIT: u64 = 1024;
+/// How many steps to charge for an exit to a new loop. It can take a search
+/// for new paths and a stretch in the interpreter before the code runs again.
+/// Recompile small loops on the first such exit. The limit doubles each time.
+const EXIT: u64 = 16_384;
 /// How many steps to run at the end of the tape before the draft may go on.
 const AT_THE_END: u32 = 256;
 /// How many steps of a draft take as long as to call the routine of a loop.
