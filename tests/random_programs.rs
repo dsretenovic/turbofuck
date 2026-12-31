@@ -1491,6 +1491,48 @@ fn loops_with_resets_and_transfers_on_short_tapes() {
 }
 
 #[test]
+fn repeated_moving_loops_compare_all_their_cells() {
+    let mut random = Random(0x7761_6c6b_696e_6721);
+    for _ in 0..24 {
+        let size = random.pick(&[16, 28, 31, 48, 80]);
+        let settings = Settings {
+            cell_size: random.pick(&[CellSize::Bits8, CellSize::Bits16, CellSize::Bits32]),
+            tape: NonZeroUsize::new(size).unwrap(),
+            wrap: random.pick(&[true, false]),
+            ..Settings::default()
+        };
+        // Feed the same number to a loop that moves six cells, then change
+        // the number. Vary how far the inner loop reaches before returning.
+        let extra = 1 + random.below(4);
+        let body = format!(
+            ",[>>+>+>+>+>+>+>,<[>[<++>->{}+++[-]{}]<<]>.[-]<<-]",
+            ">".repeat(extra),
+            "<".repeat(extra)
+        );
+        let offset = random.below(size - 12);
+        let source = if random.pick(&[true, false]) {
+            [vec![b'>'; size - 1 - offset], mirror(body.as_bytes())].concat()
+        } else {
+            [vec![b'>'; offset], body.into_bytes()].concat()
+        };
+        let mut input = [3; 251];
+        input[0] = 250;
+        let change = 190 + random.below(60);
+        for byte in &mut input[change..] {
+            *byte = random.pick(&[1, 2, 3]);
+        }
+        let (expected, ending) = run_plainly(&source, &input, &settings, 2_000_000).unwrap();
+        assert_eq!(ending, Ending::Finished);
+        // Use the normal thresholds. An eager compiler sees too few rounds
+        // to choose this shortcut.
+        let mut program = Program::parse(&source).unwrap();
+        let mut output = Vec::new();
+        machine::run(&mut program, &settings, &mut &input[..], &mut output).unwrap();
+        assert_eq!(output, expected);
+    }
+}
+
+#[test]
 fn scans_stop_at_the_first_zero_on_their_stride() {
     let mut random = Random(0x7363_616e_6e69_6e67);
     for _ in 0..500 {

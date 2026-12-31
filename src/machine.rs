@@ -463,14 +463,15 @@ fn steps_taken<C: Cell>(program: &Program, nest: &Nest, cells: &[C], pointer: us
         until: nest.end + 1,
         last: 0,
     };
-    let (taken, _) = experiment(program, cells, place, LoopCache::default());
+    let (taken, _) = experiment(program, &mut cells.to_vec(), place, LoopCache::default());
     taken.map_or(LIMIT, |place| LIMIT - place.left)
 }
 
-/// Runs steps without I/O on a private tape that ends after these cells.
+/// Runs steps without I/O on the caller's private copy of some cells. A
+/// successful experiment can't have depended on any cell outside that copy.
 fn experiment<C: Cell>(
     program: &Program,
-    cells: &[C],
+    cells: &mut [C],
     place: Place,
     cache: LoopCache<C>,
 ) -> (Result<Place, Stop>, LoopCache<C>) {
@@ -480,10 +481,7 @@ fn experiment<C: Cell>(
     learned.cache = cache;
     let mut run = Run {
         program,
-        tape: &mut Tape {
-            cells: &mut cells.to_vec(),
-            wrap: false,
-        },
+        tape: &mut Tape { cells, wrap: false },
         nests: &[],
         shared: &mut nest::Shared::new(program, &mut io, &mut learned),
     };
@@ -897,7 +895,8 @@ impl<C: Cell> LoopCache<C> {
             ..Place::default()
         };
         // Where it ends doesn't matter, only what it saves on the way.
-        (_, *self) = experiment(program, window, place, std::mem::take(self));
+        let mut cells = *window;
+        (_, *self) = experiment(program, &mut cells, place, std::mem::take(self));
     }
 }
 

@@ -90,6 +90,9 @@ pub(super) struct Routines<C> {
     hits: Changing<u32>,
     /// What a counted loop does, for each number of rounds.
     table: OnceCell<Box<Table>>,
+    /// A complete run of a loop that leaves the pointer on another cell.
+    #[cfg(jit)]
+    walk: OnceCell<Option<Box<Walk<C>>>>,
     /// How many rounds it still has to be watched, if it may repeat itself.
     pub trials: Changing<u32>,
     /// How many rounds it did in a draft.
@@ -209,6 +212,8 @@ impl<C: Cell> Routines<C> {
             work: Changing::new(0),
             hits: Changing::new(0),
             table: OnceCell::new(),
+            #[cfg(jit)]
+            walk: OnceCell::new(),
             trials: Changing::new(if nest.repeats { trials } else { 0 }),
             seen: Changing::new(0),
             code: Changing::new(0),
@@ -239,6 +244,22 @@ impl<C: Cell> Routines<C> {
             self.left.set(left);
             learned.start_to_remember();
             self.improve(remember);
+        }
+        // An inner loop can go a long way over the same cells every time.
+        // Try it once if it takes many rounds each time it runs.
+        #[cfg(jit)]
+        if self.state.get() == State::Plain
+            && !covered
+            && self.walk.get().is_none()
+            && cells >= super::WINDOW
+            && seen.outer.is_some()
+            && seen.runs >= FEW
+            && seen.rounds > seen.runs * 2
+            && seen.steps >= seen.runs * LONG
+            && !self.nest.leaves
+            && self.nest.may_have_paths()
+        {
+            self.improve(walk);
         }
     }
 
@@ -549,6 +570,104 @@ unsafe fn remember<C: Cell>(
         }
         at
     }
+}
+
+/// A loop may travel between the same two cells even when the parser can't
+/// tell where it will stop. Keep one result, including the pointer's move.
+#[cfg(jit)]
+struct Walk<C> {
+    from: usize,
+    to: usize,
+    before: [C; super::WINDOW],
+    after: [C; super::WINDOW],
+}
+
+#[cfg(jit)]
+impl<C: Cell> Walk<C> {
+    fn learn(program: &Program, nest: &Nest, cells: &[C], pointer: usize) -> Option<Self> {
+        use super::{Place, WINDOW, experiment};
+        use crate::program::Action;
+
+        let body = &program.steps[nest.start + 1..nest.end];
+        if body
+            .iter()
+            .any(|s| matches!(s.action, Action::Input | Action::Output))
+        {
+            return None;
+        }
+        let follow = |tape: &mut [C], at: usize| {
+            let place = Place {
+                step: nest.start + 1,
+                left: 8192,
+                until: nest.end + 1,
+                pointer: at,
+                ..Place::default()
+            };
+            let end = experiment(program, tape, place, LoopCache::default())
+                .0
+                .ok()?;
+            (end.step == place.until).then_some(end.pointer)
+        };
+        // Find where the pointer stops. Cells beyond that point often change
+        // between runs, so leave them out of the comparison.
+        let low = pointer.saturating_sub(WINDOW - 1);
+        let high = cells.len().min(pointer + WINDOW);
+        let last = low + follow(&mut cells[low..high].to_vec(), pointer - low)?;
+        let start = match last.cmp(&pointer) {
+            std::cmp::Ordering::Less => last.min(cells.len().checked_sub(WINDOW)?),
+            std::cmp::Ordering::Greater => (last + 1).saturating_sub(WINDOW),
+            std::cmp::Ordering::Equal => return None,
+        };
+        // Only a complete run on this exact non-wrapping slice proves that
+        // matching these cells is enough. The first run only chose the slice.
+        let from = pointer - start;
+        let before = *cells.get(start..)?.first_chunk::<WINDOW>()?;
+        let mut after = before;
+        let to = follow(&mut after, from)?;
+        Some(Self {
+            from,
+            to,
+            before,
+            after,
+        })
+    }
+
+    fn replay(&self, tape: &mut [C], pointer: usize) -> Option<usize> {
+        let start = pointer.checked_sub(self.from)?;
+        let block = tape[start..].first_chunk_mut::<{ super::WINDOW }>()?;
+        if *block != self.before {
+            return None;
+        }
+        *block = self.after;
+        #[cfg(test)]
+        tests::REPLAYED.set(true);
+        Some(start + self.to)
+    }
+}
+
+#[cfg(jit)]
+unsafe fn walk<C: Cell>(
+    nest: &Nest,
+    all: &[Routines<C>],
+    cells: *mut C,
+    len: usize,
+    pointer: usize,
+    shared: &mut Shared<C>,
+) -> usize {
+    let this = &all[nest.id];
+    // SAFETY: the caller grants exclusive access to this tape until we
+    // return or hand it back to a routine.
+    let tape = unsafe { std::slice::from_raw_parts_mut(cells, len) };
+    let saved = this
+        .walk
+        .get_or_init(|| Walk::learn(shared.program, nest, tape, pointer).map(Box::new));
+    if let Some(saved) = saved
+        && let Some(end) = saved.replay(tape, pointer)
+    {
+        return end;
+    }
+    // On the first miss, let the ordinary routine handle this loop from now on.
+    unsafe { stop_calling(nest, all, cells, len, pointer, shared) }
 }
 
 /// Runs a loop whose shortcut hasn't been worth it. Machine code calls such a
@@ -2084,6 +2203,68 @@ routines! {
 #[cfg(test)]
 mod tests {
     use super::SHAPES;
+
+    #[cfg(jit)]
+    thread_local! {
+        pub(super) static REPLAYED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    #[cfg(jit)]
+    #[test]
+    fn a_moving_loop_replays_until_its_input_changes() {
+        use crate::machine::{Settings, run};
+        use crate::program::Program;
+
+        // In each round the inner loop moves six cells to the left, leaving
+        // 64 times the input plus 63 in the cell that gets printed.
+        let mut program =
+            Program::parse(b",[>>+>+>+>+>+>+>,<[>[<++>->>+++[-]<]<<]>.[-]<<-]").unwrap();
+        let mut data = [3; 251];
+        data[0] = 250;
+        data[249] = 2;
+        let mut output = Vec::new();
+        REPLAYED.set(false);
+        run(
+            &mut program,
+            &Settings::default(),
+            &mut &data[..],
+            &mut output,
+        )
+        .unwrap();
+        let mut expected = [255; 250];
+        expected[248] = 191;
+        assert_eq!(output, expected);
+        assert!(REPLAYED.get());
+    }
+
+    #[cfg(jit)]
+    #[test]
+    fn a_walk_needs_every_cell_and_no_io() {
+        use super::{Program, Walk};
+
+        let learn = |source: &[u8]| {
+            let mut program = Program::parse(source).unwrap();
+            program.work_out_loop(0, program.steps.len() - 1, false);
+            let mut tape = [0_u16; 64];
+            tape[32] = 1;
+            Walk::learn(&program, program.nests.last().unwrap(), &tape, 32)
+        };
+        // The first pass can reach the cell before the final pointer. The
+        // second pass has to reject a slice that leaves it out.
+        assert!(learn(b"[<<+>]").is_none());
+        assert!(learn(b"[.>]").is_none());
+        assert!(learn(b"[,>]").is_none());
+        let walk = learn(b"[->+>]").unwrap();
+        let mut tape = [0_u16; 64];
+        tape[32] = 257;
+        assert_eq!(walk.replay(&mut tape, 32), None);
+        assert_eq!(tape[32], 257);
+        assert_eq!(walk.replay(&mut tape, 0), None);
+        assert_eq!(walk.replay(&mut tape, 63), None);
+        tape[32] = 1;
+        assert_eq!(walk.replay(&mut tape, 32), Some(34));
+        assert_eq!(&tape[32..35], &[0, 1, 0]);
+    }
 
     #[test]
     fn every_shape_is_listed_once() {
