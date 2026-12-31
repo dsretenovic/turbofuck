@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from collections import Counter
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
@@ -135,6 +136,32 @@ class RosterTests(unittest.TestCase):
 
 
 class OutputTests(unittest.TestCase):
+    def test_launch_never_passes_extra_inheritable_descriptors(self):
+        with patch.object(sys, "platform", "darwin"), patch.object(run.os, "listdir", return_value=["0", "1", "2", "3"]):
+            with patch.object(run.os, "get_inheritable", return_value=True):
+                self.assertTrue(run.need_close_fds())
+            with patch.object(run.os, "get_inheritable", return_value=False):
+                self.assertFalse(run.need_close_fds())
+            with patch.object(run.os, "get_inheritable", side_effect=OSError(run.errno.EBADF, "closed")):
+                self.assertFalse(run.need_close_fds())
+            with patch.object(run.os, "get_inheritable", side_effect=PermissionError):
+                self.assertTrue(run.need_close_fds())
+
+    def test_timed_orders_balance_positions_and_predecessors(self):
+        for size in (1, 2, 5, 10, len(run.NON_JIT), len(run.JIT)):
+            names = list(range(size))
+            repetitions = 2 if size % 2 else 1
+            positions, pairs = Counter(), Counter()
+            for turn in range(1, repetitions * size + 1):
+                order = run.timed_order(names, turn)
+                self.assertCountEqual(order, names)
+                positions.update(enumerate(order))
+                pairs.update(zip(order, order[1:]))
+            for a in names:
+                for b in names:
+                    self.assertEqual(positions[a, b], repetitions)
+                    self.assertEqual(pairs[a, b], 0 if a == b else repetitions)
+
     def measure(self, name="tritium", output=b"\xca", code=0, stderr=b""):
         result = subprocess.CompletedProcess([], code, output, stderr)
         with patch.object(subprocess, "run", return_value=result) as execute:

@@ -3,8 +3,10 @@
 import argparse
 import csv
 import datetime
+import errno
 import hashlib
 import json
+import os
 import re
 import selectors
 import statistics
@@ -80,7 +82,7 @@ def suite_digest(suite, mode="non-JIT"):
             keys.add(stdin.split("/", 1)[0])
     with (HERE / "sources.csv").open(newline="") as file:
         pins = [row for row in csv.DictReader(file) if row["key"] in keys]
-    spec = [mode, rows, list(roster.items()), pins, TIMEOUT, build_digest(mode)]
+    spec = [mode, rows, list(roster.items()), pins, TIMEOUT, build_digest(mode), "balanced-order-v1"]
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
 
@@ -106,12 +108,32 @@ def checked(path, digest):
     return data
 
 
+def need_close_fds():
+    """Let Python use posix_spawn on macOS when no extra descriptor could leak."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        for name in os.listdir("/dev/fd"):
+            fd = int(name)
+            try:
+                if fd > 2 and os.get_inheritable(fd):
+                    return True
+            except OSError as error:
+                # listdir already closed its own directory descriptor.
+                if error.errno != errno.EBADF:
+                    raise
+    except (OSError, ValueError):
+        return True
+    return False
+
+
 def read_prefix(args, cap):
     """Time an endless program up to a fixed number of bytes. All use empty input."""
+    close_fds = need_close_fds()
     start = time.perf_counter_ns()
     deadline = time.monotonic() + TIMEOUT
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, bufsize=0) as process:
+                          stderr=subprocess.PIPE, bufsize=0, close_fds=close_fds) as process:
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)
@@ -149,8 +171,9 @@ def measure(name, command, program, data, expected, cap=None):
                 return status, None
         else:
             timeout = TIMEOUT if name in NON_JIT or name in JIT else 120
+            close_fds = need_close_fds()
             start = time.perf_counter_ns()
-            result = subprocess.run(args, input=data, capture_output=True, timeout=timeout)
+            result = subprocess.run(args, input=data, capture_output=True, timeout=timeout, close_fds=close_fds)
             elapsed = time.perf_counter_ns() - start
             if result.returncode:
                 crash = result.returncode < 0 or b"panicked" in result.stderr
@@ -175,11 +198,28 @@ def measure(name, command, program, data, expected, cap=None):
     return "match", elapsed
 
 
+def timed_order(names, turn):
+    """A Williams design rotates both positions and immediate predecessors."""
+    size = len(names)
+    # Visit offsets 0, +1, -1, +2, -2, ... from a different start each time.
+    order = []
+    for i in range(size):
+        offset = (i + 1) // 2 if i % 2 else -(i // 2)
+        order.append(names[(turn + offset) % size])
+    # An odd number of engines needs the reverse orders too.
+    if size % 2 and (turn - 1) // size % 2:
+        order.reverse()
+    return order
+
+
 def compare(program, data, expected, commands, rounds, cap=None):
     samples = {name: [] for name in commands}
     failures = {}
-    order = list(commands)
+    names = list(commands)
     for turn in range(rounds + 1):
+        if turn == 1:
+            names = [name for name in names if name not in failures]
+        order = timed_order(names, turn) if turn else names
         for name in order:
             if name in failures:
                 continue
@@ -191,7 +231,6 @@ def compare(program, data, expected, commands, rounds, cap=None):
                 failures[name] = status
             elif turn:
                 samples[name].append(elapsed)
-        order = order[1:] + order[:1]
     for name in commands:
         if name in failures:
             yield [program.stem, name, failures[name], *([""] * rounds)]
