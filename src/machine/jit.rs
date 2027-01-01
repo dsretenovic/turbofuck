@@ -412,10 +412,21 @@ impl Draft {
     /// first to be compiled.
     fn first(&self, index: usize, program: &Program) -> u64 {
         let first = u64::from(program.patience.first);
-        match self.loops[index].inside {
+        let current = &self.loops[index];
+        match current.inside {
             _ if !self.is_plain(index) => first,
-            Inside::Steps => first / 3,
-            Inside::Searches | Inside::Loops => 0,
+            // Combining nested loops can eliminate most of an inner loop's work.
+            Inside::Loops if current.outer.is_some() => 0,
+            // A moving loop that goes around only once or twice per entry
+            // spends much of its time getting into and out of its routine.
+            Inside::Steps
+                if current.moves && self.rounds(index) < self.runs(index).saturating_mul(3) =>
+            {
+                first
+            }
+            // A quick search can exhaust its own counter long before the
+            // program has done enough work to pay for loading the compiler.
+            _ => first / 3,
         }
     }
 
@@ -774,6 +785,33 @@ mod tests {
     thread_local! {
         pub(super) static RAN_DRAFT: Cell<bool> = const { Cell::new(false) };
         pub(super) static RAN_OPTIMIZED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    #[test]
+    fn brief_searches_can_finish_in_the_draft() {
+        for first in [0, Patience::default().first] {
+            // A short scan inside a countdown. The enclosing loop reads
+            // and prints, so the countdown itself can be optimized separately.
+            let mut program = Program::parse(b"+[>,>+<[>[>]<<-].>.<<-]").unwrap();
+            program.patience = Patience {
+                draft: 0,
+                worth: 0,
+                first,
+                ..Patience::default()
+            };
+            RAN_DRAFT.set(false);
+            let mut output = Vec::new();
+            run(
+                &mut program,
+                &Settings::default(),
+                &mut &[100][..],
+                &mut output,
+            )
+            .unwrap();
+            assert_eq!(output, [0, 1]);
+            assert!(RAN_DRAFT.get());
+            assert_eq!(program.nests.is_empty(), first != 0);
+        }
     }
 
     // Comparing output alone would also pass if every draft fell back to the

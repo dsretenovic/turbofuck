@@ -293,9 +293,9 @@ pub struct Patience {
     /// all loops are worked out at once.
     pub steps: u32,
     /// How many steps to run for each one there is to work out. It takes about
-    /// as long to work a step out as to run it this many times. A loop with input
-    /// or output has to wait three times as long, because it doesn't become as
-    /// fast, and much of a large one may never run.
+    /// as long to work a step out as to run it this many times. Loops with I/O
+    /// and their inner loops wait longer at first. Often a program finishes
+    /// after processing only a few bytes of input.
     pub times: u32,
     /// How many more steps to count than there are, because even the smallest loop
     /// takes a while. For the first one it's four times as many: that code has to
@@ -310,8 +310,8 @@ pub struct Patience {
     pub worth: u32,
     /// How many steps all loops have to run together before the first one is
     /// compiled. The compiler has to be loaded for it, which takes longer than to
-    /// compile a small loop. If a loop is most likely to become faster, it takes a
-    /// third of that, and if it's a lot faster, nothing.
+    /// compile a small loop. A promising loop needs a third of that. An inner
+    /// loop that can combine several loops can go straight to the compiler.
     pub first: u32,
     /// How often a loop has to have gone around to be compiled instead of one in
     /// it. Its code only runs from its next round on.
@@ -586,20 +586,28 @@ impl<'a> Program<'a> {
         } = self.patience;
         let first = self.nests.is_empty();
         let extra = u64::from(extra) * if first { 4 } else { 1 };
-        let worth = |region: &mut Region, times: u64| {
+        let worth = |region: &mut Region, io: bool| {
+            // An inner region without I/O can pay for itself before the
+            // surrounding loop. Once the first one does, the routines for
+            // the others are likely to be in memory already.
+            let factor = match (first, io) {
+                (true, true) => 8,
+                (true, false) if !region.alone => 5,
+                (false, true) => 3,
+                _ => 1,
+            };
             region.ran = region.ran.saturating_add(u64::from(steps));
             let size = (region.end - region.start) as u64 + extra;
-            region.ran >= size.saturating_mul(times)
+            region.ran >= size.saturating_mul(factor * u64::from(times))
                 && !std::mem::replace(&mut region.worked_out, true)
         };
-        let times = u64::from(times);
         if let Some(index) = region_of(&self.outer, step)
-            && worth(&mut self.outer[index], 3 * times)
+            && worth(&mut self.outer[index], true)
         {
             let Region { start, end, .. } = self.outer[index];
             self.work_out_within(start..end + 1);
         } else if let Some(index) = region_of(&self.regions, step)
-            && worth(&mut self.regions[index], times)
+            && worth(&mut self.regions[index], false)
         {
             self.work_out_region(self.regions[index]);
         }
@@ -890,15 +898,21 @@ mod tests {
         let after = before.last(first) + 1;
         // Of the first, the inner loop has its turn before the one around it.
         let mut looks = 0;
-        while program.steps == before.steps && looks < 10 {
+        while program.steps == before.steps && looks < 50 {
             assert_eq!(program.worked_out(inner), None);
             program.has_run(inner);
             looks += 1;
         }
-        assert!((2..10).contains(&looks), "{looks}");
+        assert!((2..50).contains(&looks), "{looks}");
         assert_eq!(program.worked_out(inner), None);
         assert_eq!(program.nests.len(), 1);
         assert_eq!(program.nests[0].start, inner);
+        // The same loop on its own would have paid for itself sooner.
+        let mut alone = Program::parse(b"+[>++[->+<]<-]").unwrap();
+        for _ in 1..looks {
+            alone.has_run(1);
+        }
+        assert!(alone.worked_out(1).is_some());
         while program.worked_out(inner).is_none() && looks < 50 {
             program.has_run(first + 1);
             looks += 1;
