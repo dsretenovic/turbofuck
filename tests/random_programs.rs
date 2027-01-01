@@ -1742,6 +1742,38 @@ fn moving_loops_and_copies_preserve_the_tape_and_error_locations() {
 }
 
 #[test]
+fn counted_transfers_use_the_original_source_only_once() {
+    let mut random = Random(0x636f_756e_7464_6f77);
+    for cell_size in [CellSize::Bits8, CellSize::Bits16, CellSize::Bits32] {
+        for _ in 0..120 {
+            let settings = Settings {
+                cell_size,
+                tape: NonZeroUsize::new(random.pick(&[3, 4, 5, 32])).unwrap(),
+                wrap: random.pick(&[false, true]),
+                ..Settings::default()
+            };
+            let input = [random.below(31) as u8, random.below(256) as u8];
+            let mut source = b",>,<[>".to_vec();
+            source.extend(std::iter::repeat_n(b'+', random.below(12)));
+            source.extend_from_slice(b"[->");
+            source.extend(std::iter::repeat_n(b'+', 1 + random.below(8)));
+            source.extend_from_slice(b">--<<]");
+            // Sometimes refill the source, which rules out combining rounds.
+            if random.below(3) == 0 {
+                source.push(b'+');
+            }
+            source.extend_from_slice(b"<-].>.>.>.");
+            // On a short wrapping tape, a destination can alias the counter.
+            // The reference stops if such a program doesn't finish.
+            let ending = compare(&source, &input, &settings, 20_000);
+            if settings.tape.get() >= 4 {
+                assert_eq!(ending, Some(Ending::Finished));
+            }
+        }
+    }
+}
+
+#[test]
 fn nested_byte_tests_cover_every_table_entry_and_wider_cells() {
     let mut random = Random(0x6e65_7374_6564_6266);
     for cell_size in [CellSize::Bits8, CellSize::Bits16, CellSize::Bits32] {

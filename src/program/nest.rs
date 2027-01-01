@@ -928,6 +928,57 @@ fn fills(changes: &[(Kind, Item)]) -> bool {
     here.next().is_some_and(filled) && here.next().is_none()
 }
 
+/// A countdown can empty other cells on its first round. If nothing writes
+/// those cells again, only constant additions repeat. For example, adding
+/// 3 * y + 5 to z and clearing y, x times, adds 3 * y + 5 * x altogether.
+/// The opening bracket has already tested that x isn't zero.
+fn combine_rounds(items: &mut Vec<(Kind, Item)>) -> bool {
+    if items.len() > ITEMS || !items.iter().any(|(kind, _)| *kind == Kind::Mix) {
+        return false;
+    }
+    let cleared = |at| {
+        items
+            .iter()
+            .any(|&(kind, item)| kind == Kind::Set && item.to == at)
+    };
+    let mut decrements = 0;
+    for &(kind, item) in items.iter() {
+        match kind {
+            Kind::Add if item.to == 0 && item.plus == u32::MAX => decrements += 1,
+            Kind::Set if item.to != 0 && item.plus == 0 => {}
+            Kind::Add if item.to != 0 && !cleared(item.to) => {}
+            Kind::Mix if item.to != 0 && !cleared(item.to) && cleared(item.from) => {}
+            _ => return false,
+        }
+    }
+    if decrements != 1 {
+        return false;
+    }
+
+    let mut combined = Vec::with_capacity(items.len());
+    for &(kind, item) in items.iter() {
+        if item.to == 0 {
+            continue;
+        }
+        if kind == Kind::Set {
+            combined.push((kind, item));
+        } else {
+            if kind == Kind::Mix {
+                combined.push((kind, Item { plus: 0, ..item }));
+            }
+            if item.plus != 0 {
+                combined.push(change(Kind::Mix, item.to, 0, item.plus, 0));
+            }
+        }
+    }
+    if combined.len() >= ITEMS {
+        return false;
+    }
+    combined.push(change(Kind::Set, 0, 0, 0, 0));
+    *items = combined;
+    true
+}
+
 /// Finds the loops starting at these steps that can run as a nest, inner ones
 /// first. That can be all of them, even those that are too much for one routine.
 pub(super) fn find(
@@ -1054,6 +1105,7 @@ impl Nest {
         } else {
             shift
         };
+        let combined = shift == 0 && combine_rounds(&mut b.items);
         if shift == 0 {
             join_ladder(&mut b.items, nests);
         }
@@ -1069,7 +1121,7 @@ impl Nest {
             }
             _ => false,
         };
-        let once = shift == 0 && b.known.get(0) == Some(&0) && b.window_of.is_none();
+        let once = combined || (shift == 0 && b.known.get(0) == Some(&0) && b.window_of.is_none());
         let mut items = [Item::default(); ITEMS];
         let mut kinds = [Kind::None; ITEMS + 1];
         let mut shape = 0;
@@ -1091,10 +1143,11 @@ impl Nest {
             depth: b.depth + 1,
             id: 0,
             bounds: b.base.filter(|base| base + shift == 0).map(|_| b.bounds),
-            repeats: match b.base {
-                None => true,
-                Some(base) => base + shift == 0 && !b.counts_down(nests),
-            },
+            repeats: !combined
+                && match b.base {
+                    None => true,
+                    Some(base) => base + shift == 0 && !b.counts_down(nests),
+                },
             leaves: b.items.iter().any(|&(kind, item)| match kind {
                 Kind::Leave => true,
                 Kind::Loop => nests[item.index as usize].leaves,
@@ -1448,6 +1501,21 @@ mod tests {
             let expected: Vec<_> = letters.bytes().map(Kind::of).collect();
             assert_eq!(found, expected, "{source}");
         }
+    }
+
+    #[test]
+    fn a_countdown_uses_each_cleared_value_once_and_repeats_its_additions() {
+        let result = nest("[>+++++[->+++>++<<]<-]");
+        assert!(result.once && !result.repeats);
+        let changes: Vec<_> = result.items().collect();
+        assert!(changes.contains(&change(Kind::Mix, 2, 1, 3, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 2, 0, 15, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 3, 1, 2, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 3, 0, 10, 0)));
+        assert!(changes.contains(&change(Kind::Set, 1, 0, 0, 0)));
+        assert!(changes.contains(&change(Kind::Set, 0, 0, 0, 0)));
+        // Feeding the source again would change later rounds.
+        assert!(!nest("[>+++++[->+++>++<<]+<-]").once);
     }
 
     #[test]
