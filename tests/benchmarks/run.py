@@ -62,6 +62,10 @@ BINARIES = {"brainfly": "brainfly/Brainfly", "hpbf-O1": "hpbf", "hpbf-O5": "hpbf
             "cranefack-O3": "cranefack"}
 SOURCE_KEYS = {"tritium": "rdebath", "bf2run": "rdebath", "lukad-rbf": "lukad"}
 TIMEOUT = 10
+# Short programs take milliseconds in some engines and seconds in others.
+# Use more samples where process startup noise can decide the result.
+FIRST_ROUNDS = 5
+SHORT_NS = 10_000_000
 
 
 def cases(suite):
@@ -83,6 +87,8 @@ def suite_digest(suite, mode="non-JIT"):
     with (HERE / "sources.csv").open(newline="") as file:
         pins = [row for row in csv.DictReader(file) if row["key"] in keys]
     spec = [mode, rows, list(roster.items()), pins, TIMEOUT, build_digest(mode), "balanced-order-v1"]
+    if suite == "short":
+        spec.extend([FIRST_ROUNDS, SHORT_NS])
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
 
@@ -212,13 +218,21 @@ def timed_order(names, turn):
     return order
 
 
-def compare(program, data, expected, commands, rounds, cap=None):
+def needs_more(times):
+    return statistics.median(times[:FIRST_ROUNDS]) < SHORT_NS
+
+
+def compare(program, data, expected, commands, rounds, cap=None, *, short=False):
     samples = {name: [] for name in commands}
     failures = {}
     names = list(commands)
     for turn in range(rounds + 1):
         if turn == 1:
             names = [name for name in names if name not in failures]
+        if short and turn == FIRST_ROUNDS + 1:
+            names = [name for name in names if name not in failures and needs_more(samples[name])]
+            if not names:
+                break
         order = timed_order(names, turn) if turn else names
         for name in order:
             if name in failures:
@@ -235,7 +249,8 @@ def compare(program, data, expected, commands, rounds, cap=None):
         if name in failures:
             yield [program.stem, name, failures[name], *([""] * rounds)]
         else:
-            yield [program.stem, name, "match", *samples[name]]
+            times = samples[name]
+            yield [program.stem, name, "match", *times, *([""] * (rounds - len(times)))]
 
 
 def binary_dir(root, mode):
@@ -286,7 +301,9 @@ def built_revision(root, mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="directory prepared by build.sh")
-    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--rounds", type=int, default=FIRST_ROUNDS,
+                        help="timed passes after warm-up. In the short suite, only medians below "
+                             "10 ms continue past five passes")
     parser.add_argument("--suite", choices=["standard", "heavy", "short"], default="standard")
     parser.add_argument("--jit", action="store_true", help="use the JIT builds and rival commands")
     parser.add_argument("--verify", nargs="?", const="", metavar="BINARY",
@@ -325,12 +342,14 @@ def main():
         print(f"Running {program.stem}", file=sys.stderr)
         rounds = 0 if verify else args.rounds
         cap = int(row.get("cap") or 0)
-        for name, engine, status, *samples in compare(program, data, row["stdout_sha256"], commands, rounds, cap):
+        comparisons = compare(program, data, row["stdout_sha256"], commands, rounds, cap, short=args.suite == "short")
+        for name, engine, status, *samples in comparisons:
             if verify:
                 continue
             writer.writerow([name, engine, status, mode, revision, args.host, date, digest, *samples])
             if status == "match":
-                print(f"  {engine} {statistics.median(samples)/1e6:.2f} ms", file=sys.stderr)
+                times = [value for value in samples if value != ""]
+                print(f"  {engine} {statistics.median(times)/1e6:.2f} ms ({len(times)} runs)", file=sys.stderr)
         sys.stdout.flush()
 
 

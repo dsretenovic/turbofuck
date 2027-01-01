@@ -221,6 +221,22 @@ class OutputTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "turbofuck failed"):
             self.compare([("match", 1), ("crash", None), ("different", None)])
 
+    def test_extend_short_runs_using_only_the_first_five_timed_samples(self):
+        for slow in ("turbofuck", "rbf"):
+            def measure(name, *args):
+                return "match", next(values[name])
+
+            for short in (True, False):
+                values = {name: iter([0, 1, 1] + [run.SHORT_NS if name == slow else 2] * 5)
+                          for name in ("turbofuck", "rbf")}
+                with patch.object(run, "measure", side_effect=measure):
+                    results = list(run.compare(Path("test.b"), b"", "", values, 7, short=short))
+                for _, name, status, *samples in results:
+                    self.assertEqual(status, "match")
+                    self.assertEqual(len(samples), 7)
+                    self.assertEqual(samples[:2], [1, 1])
+                    self.assertEqual(samples.count(""), 2 if short and name == slow else 0)
+
 
 class ReportTests(unittest.TestCase):
     def test_all_generated_outputs_are_current(self):
