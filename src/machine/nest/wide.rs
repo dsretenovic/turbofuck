@@ -202,7 +202,7 @@ impl<const STRIDE: usize> Pattern<STRIDE> {
         order
     };
 
-    #[inline(never)]
+    #[inline(always)]
     unsafe fn find<const LEFTWARD: bool>(
         cells: *const u8,
         len: usize,
@@ -295,11 +295,37 @@ pub(crate) unsafe fn far_bytes(
     macro_rules! patterns {
         ($($stride:literal)*) => {
             match (by.unsigned_abs(), by < 0) {
-                $(($stride, false) => Pattern::<$stride>::find::<false>(cells, len, at, wanted),)*
-                $(($stride, true) => Pattern::<$stride>::find::<true>(cells, len, at, wanted),)*
+                (1, false) => every::<false>(cells, len, at, wanted),
+                (1, true) => every::<true>(cells, len, at, wanted),
+                $(($stride, false) => some::<$stride, false>(cells, len, at, wanted),)*
+                $(($stride, true) => some::<$stride, true>(cells, len, at, wanted),)*
                 _ => far(cells, len, at, by, wanted),
             }
         };
     }
-    unsafe { patterns!(1 2 3 4 5 6 7 9) }
+    unsafe { patterns!(2 3 4 5 6 7 9) }
+}
+
+/// Looks at every byte. That's what most searches do, so it's next to the code
+/// that writes drafts.
+#[inline(never)]
+#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+unsafe fn every<const LEFTWARD: bool>(
+    cells: *const u8,
+    len: usize,
+    at: usize,
+    wanted: u8,
+) -> usize {
+    unsafe { Pattern::<1>::find::<LEFTWARD>(cells, len, at, wanted) }
+}
+
+/// Looks at every `STRIDE`-th byte.
+#[inline(never)]
+unsafe fn some<const STRIDE: usize, const LEFTWARD: bool>(
+    cells: *const u8,
+    len: usize,
+    at: usize,
+    wanted: u8,
+) -> usize {
+    unsafe { Pattern::<STRIDE>::find::<LEFTWARD>(cells, len, at, wanted) }
 }

@@ -7,23 +7,35 @@ named `turbofuck`.
 
 ```sh
 cargo run -- program.bf
+cargo run -- --no-jit program.bf
 cargo fmt --all --check && cargo clippy --all-targets --all-features --locked -- -D warnings && cargo test --all-features --locked
+cargo clippy --all-targets --no-default-features --locked -- -D warnings && cargo test --no-default-features --locked
 ```
 
 ## Layout
 
-- `src/program.rs` parses and `src/machine.rs` runs. Neither knows about files,
-  terminals or options, so the engine is tested on its own.
+- `src/program/parser.rs` reads the source in blocks of 64 bytes.
+  `src/program.rs` keeps the steps and `src/machine.rs` runs them. Neither needs
+  files, terminals or options, so the engine is tested on its own.
 - A loop and the loops in it run in one go: `src/program/nest.rs` works out what
   a loop does and `src/machine/nest.rs` has a routine for each common shape. Its
   `unsafe` code relies on every stretch of cells being checked before it's
   touched. The original steps stay in place for whatever a routine can't do, and
   near the ends of the tape.
-- A program starts with its plain steps. Its loops are only worked out once it has
-  spent some time in them, because that takes longer than many programs run.
-  `Patience` in `src/program.rs` says when, and the random programs also try it at
-  every jump. A loop inside another makes a difference to both, so the last step is
-  always to work out everything together.
+- The interpreter starts with plain steps. It works out groups of loops only
+  after spending enough time in them. `Patience` in `src/program.rs` sets the
+  thresholds for both engines. When reusing a program, `Program::begin` restores
+  the original steps if they still refer to routines from a previous JIT run or
+  the JIT needs the plain steps.
+- `build.rs` enables the JIT on little-endian 64-bit ARM on macOS and Linux.
+  `--no-jit` turns it off for one run. `--no-default-features` leaves it out of
+  the build. Other targets also use `src/machine/no_jit.rs`.
+- `src/machine/jit.rs` decides which loops to compile. In `src/machine/jit/`,
+  `draft.rs` translates a group of steps quickly and counts loop rounds.
+  `path.rs` follows paths on a copy of the cells. `compiler.rs` optimizes hot
+  loops, `arm64.rs` emits instructions and `memory.rs` switches between writing
+  and running them. An exit to the interpreter must preserve the exact step,
+  pointer, cells and pending I/O.
 - `src/cli.rs` reads the options and draws the help, `src/console.rs` is the
   program's input and output, and `src/update.rs` is `turbofuck update`.
 - What a program prints goes out in blocks, and `src/console/` sees to blocks that
@@ -33,10 +45,12 @@ cargo fmt --all --check && cargo clippy --all-targets --all-features --locked --
   don't extend it, and don't take it as a precedent. clap parses everything else.
 - `src/start.rs` replaces Rust's own start-up on Macs with Apple silicon, where
   each system function a program links to makes it start later. It looks the
-  functions up when they're first called, and has the memory most programs need.
-  A table of addresses makes turbofuck start later too.
+  functions up when they're first called. `src/memory.rs` supplies a pool for
+  small allocations and the tape. `src/bytes.rs` handles short copies and fills.
+  `build.rs` keeps startup code, drafts and loop routines on separate pages.
 - `tests/random_programs.rs` compares the engine with an interpreter that takes
   no shortcuts. A new shortcut in the engine needs random programs that use it.
+  Set `SEED` and `PROGRAMS` to repeat or extend a run.
 - `tests/programs/` holds other people's programs under their own licenses. Keep
   them unchanged.
 

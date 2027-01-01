@@ -1,10 +1,12 @@
-"""Measure a non-JIT suite, one fresh process at a time."""
+"""Measure one suite in one execution mode, one fresh process at a time."""
 
 import argparse
 import csv
 import datetime
+import errno
 import hashlib
 import json
+import os
 import re
 import selectors
 import statistics
@@ -30,7 +32,40 @@ NON_JIT = {
     "bfit": [],
     "mdl": [],
 }
+# Include the alternate optimization levels from the development survey.
+# These share executables, but get separate results on every program.
+JIT = {
+    "turbofuck": [],
+    "tritium": ["-j", "-b", "-z"],
+    "hpbf": ["--llvm-jit", "--static", "-f"],
+    "lukad-rbf": [],
+    "brainzag": ["-jo"],
+    "bfzig": ["--jit"],
+    "easyaspi": ["-O2"],
+    "t3tra": [],
+    "chenzhuoyu": ["-j"],
+    "bjit": [],
+    "brainmuck": [],
+    "fucker": [],
+    "cranefack": ["run", "-j"],
+    "rbfj": [],
+    "rodrigodd": [],
+    "bf-jit-rs": ["-m", "jit", "-i"],
+    "rustfuck": ["--jit"],
+    "brainfly": ["run", "65536"],
+    "hpbf-O1": ["--llvm-jit", "-O1", "-f"],
+    "hpbf-O5": ["--llvm-jit", "-O5", "-f"],
+    "cranefack-O3": ["run", "-j", "-O", "3"],
+}
+ROSTERS = {"non-JIT": NON_JIT, "JIT": JIT}
+BINARIES = {"brainfly": "brainfly/Brainfly", "hpbf-O1": "hpbf", "hpbf-O5": "hpbf",
+            "cranefack-O3": "cranefack"}
+SOURCE_KEYS = {"tritium": "rdebath", "bf2run": "rdebath", "lukad-rbf": "lukad"}
 TIMEOUT = 10
+# Short programs take milliseconds in some engines and seconds in others.
+# Use more samples where process startup noise can decide the result.
+FIRST_ROUNDS = 5
+SHORT_NS = 10_000_000
 
 
 def cases(suite):
@@ -39,19 +74,37 @@ def cases(suite):
         return [row for row in csv.DictReader(file) if row.get("suite", "standard") == suite]
 
 
-def suite_digest(suite):
+def suite_digest(suite, mode="non-JIT"):
     """Changing a workload, command or upstream revision invalidates old rankings."""
     rows = cases(suite)
     keys = {row["source"].split("/", 1)[0] for row in rows}
-    keys.update(source_key(k) for k in NON_JIT if k != "turbofuck")
+    roster = ROSTERS[mode]
+    keys.update(source_key(k) for k in roster if k != "turbofuck")
+    for row in rows:
+        stdin = row["stdin"].removeprefix("code:")
+        if "/" in stdin:
+            keys.add(stdin.split("/", 1)[0])
     with (HERE / "sources.csv").open(newline="") as file:
         pins = [row for row in csv.DictReader(file) if row["key"] in keys]
-    spec = [rows, list(NON_JIT.items()), pins, TIMEOUT]
+    spec = [mode, rows, list(roster.items()), pins, TIMEOUT, build_digest(mode), "balanced-order-v1"]
+    if suite == "short":
+        spec.extend([FIRST_ROUNDS, SHORT_NS])
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
 
 def source_key(engine):
-    return "rdebath" if engine in ("bf2run", "tritium") else engine
+    return SOURCE_KEYS.get(engine, BINARIES.get(engine, engine).split("/")[0])
+
+
+def build_digest(mode):
+    files = [HERE / "build.sh"]
+    if mode == "JIT":
+        files.extend([HERE / "build-jit.sh", HERE / "jit_tools.py", *sorted((HERE / "locks").glob("*.lock"))])
+    keys = {source_key(k) for k in ROSTERS[mode] if k != "turbofuck"}
+    with (HERE / "sources.csv").open(newline="") as file:
+        pins = [row for row in csv.DictReader(file) if row["key"] in keys]
+    spec = json.dumps([mode, pins, list(ROSTERS[mode].items())], sort_keys=True).encode()
+    return hashlib.sha256(spec + b"\0".join(path.read_bytes() for path in files)).hexdigest()
 
 
 def checked(path, digest):
@@ -61,12 +114,32 @@ def checked(path, digest):
     return data
 
 
+def need_close_fds():
+    """Let Python use posix_spawn on macOS when no extra descriptor could leak."""
+    if sys.platform != "darwin":
+        return True
+    try:
+        for name in os.listdir("/dev/fd"):
+            fd = int(name)
+            try:
+                if fd > 2 and os.get_inheritable(fd):
+                    return True
+            except OSError as error:
+                # listdir already closed its own directory descriptor.
+                if error.errno != errno.EBADF:
+                    raise
+    except (OSError, ValueError):
+        return True
+    return False
+
+
 def read_prefix(args, cap):
     """Time an endless program up to a fixed number of bytes. All use empty input."""
+    close_fds = need_close_fds()
     start = time.perf_counter_ns()
     deadline = time.monotonic() + TIMEOUT
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, bufsize=0) as process:
+                          stderr=subprocess.PIPE, bufsize=0, close_fds=close_fds) as process:
         try:
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)
@@ -103,9 +176,10 @@ def measure(name, command, program, data, expected, cap=None):
             if status != "match":
                 return status, None
         else:
-            timeout = TIMEOUT if name in NON_JIT else 120
+            timeout = TIMEOUT if name in NON_JIT or name in JIT else 120
+            close_fds = need_close_fds()
             start = time.perf_counter_ns()
-            result = subprocess.run(args, input=data, capture_output=True, timeout=timeout)
+            result = subprocess.run(args, input=data, capture_output=True, timeout=timeout, close_fds=close_fds)
             elapsed = time.perf_counter_ns() - start
             if result.returncode:
                 crash = result.returncode < 0 or b"panicked" in result.stderr
@@ -120,38 +194,75 @@ def measure(name, command, program, data, expected, cap=None):
         output, count = re.subn(rb"\nExecuted in [0-9.]+(?:s|ms|\xc2\xb5s|ns)\n\Z", b"", output)
         if count != 1:
             return "different", None
+    if name == "rbfj" and not cap:
+        # main prints one extra newline after the compiled program returns.
+        if not output.endswith(b"\n"):
+            return "different", None
+        output = output[:-1]
     if hashlib.sha256(output).hexdigest() != expected:
         return "different", None
     return "match", elapsed
 
 
-def compare(program, data, expected, commands, rounds, cap=None):
+def timed_order(names, turn):
+    """A Williams design rotates both positions and immediate predecessors."""
+    size = len(names)
+    # Visit offsets 0, +1, -1, +2, -2, ... from a different start each time.
+    order = []
+    for i in range(size):
+        offset = (i + 1) // 2 if i % 2 else -(i // 2)
+        order.append(names[(turn + offset) % size])
+    # An odd number of engines needs the reverse orders too.
+    if size % 2 and (turn - 1) // size % 2:
+        order.reverse()
+    return order
+
+
+def needs_more(times):
+    return statistics.median(times[:FIRST_ROUNDS]) < SHORT_NS
+
+
+def compare(program, data, expected, commands, rounds, cap=None, *, short=False):
     samples = {name: [] for name in commands}
     failures = {}
-    order = list(commands)
+    names = list(commands)
     for turn in range(rounds + 1):
+        if turn == 1:
+            names = [name for name in names if name not in failures]
+        if short and turn == FIRST_ROUNDS + 1:
+            names = [name for name in names if name not in failures and needs_more(samples[name])]
+            if not names:
+                break
+        order = timed_order(names, turn) if turn else names
         for name in order:
             if name in failures:
                 continue
             status, elapsed = measure(name, commands[name], program, data, expected, cap)
             if status != "match":
-                if name not in NON_JIT or name == "turbofuck":
+                if name == "turbofuck" or (name not in NON_JIT and name not in JIT):
                     raise RuntimeError(f"{name} failed on {program.name} ({status})")
                 print(f"  {name} on {program.name} ({status})", file=sys.stderr)
                 failures[name] = status
             elif turn:
                 samples[name].append(elapsed)
-        order = order[1:] + order[:1]
     for name in commands:
         if name in failures:
             yield [program.stem, name, failures[name], *([""] * rounds)]
         else:
-            yield [program.stem, name, "match", *samples[name]]
+            times = samples[name]
+            yield [program.stem, name, "match", *times, *([""] * (rounds - len(times)))]
 
 
-def commands_for(root, baselines=False):
-    commands = {name: [root / "bin" / name, *flags] for name, flags in NON_JIT.items()}
+def binary_dir(root, mode):
+    return root / ("bin-jit" if mode == "JIT" else "bin")
+
+
+def commands_for(root, baselines=False, mode="non-JIT"):
+    directory = binary_dir(root, mode)
+    commands = {name: [directory / BINARIES.get(name, name), *flags] for name, flags in ROSTERS[mode].items()}
     if baselines:
+        if mode != "non-JIT":
+            raise ValueError("Historical baselines are only available without a JIT")
         commands["naive-c"] = [root / "bin/naive-c"]
         for path in sorted((root / "releases").glob("turbofuck-*")):
             if not re.fullmatch(r"turbofuck-\d+\.\d+\.\d+", path.name):
@@ -163,11 +274,38 @@ def commands_for(root, baselines=False):
     return commands
 
 
+def build_info(root, mode):
+    """Catch stale builds and accidental swaps between the two sets of binaries."""
+    paths = {command[0] for command in commands_for(root, mode=mode).values()}
+    if mode == "JIT":
+        paths.add(binary_dir(root, mode) / "brainfly/Brainfly.dll")
+    return {"mode": mode, "build": build_digest(mode),
+            "binaries": {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+                         for path in sorted(paths)}}
+
+
+def record_build(root, mode, revision):
+    info = build_info(root, mode)
+    info["revision"] = revision
+    (binary_dir(root, mode) / "build.json").write_text(json.dumps(info, indent=2) + "\n")
+
+
+def built_revision(root, mode):
+    info = json.loads((binary_dir(root, mode) / "build.json").read_text())
+    revision = info.pop("revision")
+    if not re.fullmatch("[0-9a-f]{40}", revision) or info != build_info(root, mode):
+        raise ValueError(f"The {mode} build changed. Run build.sh in a fresh directory.")
+    return revision
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="directory prepared by build.sh")
-    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--rounds", type=int, default=FIRST_ROUNDS,
+                        help="timed passes after warm-up. In the short suite, only medians below "
+                             "10 ms continue past five passes")
     parser.add_argument("--suite", choices=["standard", "heavy", "short"], default="standard")
+    parser.add_argument("--jit", action="store_true", help="use the JIT builds and rival commands")
     parser.add_argument("--verify", nargs="?", const="", metavar="BINARY",
                         help="check a turbofuck binary once per program without timing rivals")
     parser.add_argument("--host", help="processor and operating system")
@@ -176,22 +314,23 @@ def main():
     if args.rounds < 1:
         parser.error("--rounds must be positive")
     root = args.directory.resolve()
+    mode = "JIT" if args.jit else "non-JIT"
     verify = args.verify is not None
-    if verify and args.baselines:
-        parser.error("--verify and --baselines cannot be combined")
+    if args.baselines and (verify or args.jit):
+        parser.error("--baselines requires a non-JIT comparison")
     if not verify and not args.host:
         parser.error("supply --host with the processor and operating system")
     if verify:
-        binary = Path(args.verify).resolve() if args.verify else root / "bin/turbofuck"
+        binary = Path(args.verify).resolve() if args.verify else binary_dir(root, mode) / "turbofuck"
         commands = {"turbofuck": [binary]}
     else:
-        revision = (root / "revision").read_text().strip()
-        commands = commands_for(root, args.baselines)
+        commands = commands_for(root, args.baselines, mode)
     for command in commands.values():
         if not command[0].is_file():
             parser.error(f"missing benchmark binary: {command[0]}")
     if not verify:
-        digest = suite_digest(args.suite)
+        revision = built_revision(root, mode)
+        digest = suite_digest(args.suite, mode)
         date = datetime.date.today().isoformat()
         writer = csv.writer(sys.stdout, lineterminator="\n")
         writer.writerow(["program", "interpreter", "output", "mode", "revision", "host", "date", "suite_sha256",
@@ -203,12 +342,14 @@ def main():
         print(f"Running {program.stem}", file=sys.stderr)
         rounds = 0 if verify else args.rounds
         cap = int(row.get("cap") or 0)
-        for name, engine, status, *samples in compare(program, data, row["stdout_sha256"], commands, rounds, cap):
+        comparisons = compare(program, data, row["stdout_sha256"], commands, rounds, cap, short=args.suite == "short")
+        for name, engine, status, *samples in comparisons:
             if verify:
                 continue
-            writer.writerow([name, engine, status, "non-JIT", revision, args.host, date, digest, *samples])
+            writer.writerow([name, engine, status, mode, revision, args.host, date, digest, *samples])
             if status == "match":
-                print(f"  {engine} {statistics.median(samples)/1e6:.2f} ms", file=sys.stderr)
+                times = [value for value in samples if value != ""]
+                print(f"  {engine} {statistics.median(times)/1e6:.2f} ms ({len(times)} runs)", file=sys.stderr)
         sys.stdout.flush()
 
 

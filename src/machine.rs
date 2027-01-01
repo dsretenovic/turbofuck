@@ -1,11 +1,24 @@
 //! Running: a tape of cells, a pointer, and the steps of a program.
 
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, Read, Write};
+use std::mem::ManuallyDrop;
 use std::num::NonZeroUsize;
+use std::ops::Range;
+use std::ptr;
+use std::sync::atomic::AtomicPtr;
+use std::sync::atomic::Ordering::{Relaxed, Release};
 
 use crate::program::nest::Nest;
-use crate::program::{Action, Program, Step, Transfer};
+use crate::program::{Action, Division, Program, Step, Transfer};
 
+#[cfg(jit)]
+mod jit;
+#[cfg(not(jit))]
+#[path = "machine/no_jit.rs"]
+#[allow(dead_code)]
+mod jit;
+// Some of it is only for the JIT.
+#[cfg_attr(not(jit), allow(dead_code))]
 mod nest;
 
 /// How many bits a cell has. Its value wraps around at both ends.
@@ -39,6 +52,8 @@ pub struct Settings {
     pub tape: NonZeroUsize,
     /// Whether the ends of the tape are joined.
     pub wrap: bool,
+    /// Whether to turn loops into machine code, where turbofuck can.
+    pub jit: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +63,7 @@ impl Default for Settings {
             eof: Eof::default(),
             tape: DEFAULT_TAPE,
             wrap: false,
+            jit: true,
         }
     }
 }
@@ -63,13 +79,86 @@ pub enum Stop {
     Output(io::Error),
 }
 
+/// Somewhere to print. Programs do that a byte at a time.
+pub trait Output: Write {
+    /// Where the next bytes can go without a call for each of them.
+    fn room(&self) -> &'static Room {
+        static NONE: Room = Room::none();
+        &NONE
+    }
+
+    /// The program hasn't ended soon, and it may stop printing for a while. So
+    /// what it prints can't wait for its end any more.
+    fn be_prompt(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Output for Vec<u8> {}
+impl Output for io::Sink {}
+
+/// Room for the next bytes of some output. Whoever provides it can take away
+/// what's left at any time, even in the middle of [`Room::put`].
+#[repr(C)]
+#[derive(Debug)]
+pub struct Room {
+    /// Where the next byte goes.
+    next: AtomicPtr<u8>,
+    end: AtomicPtr<u8>,
+}
+
+impl Room {
+    pub const fn none() -> Self {
+        Self {
+            next: AtomicPtr::new(ptr::null_mut()),
+            end: AtomicPtr::new(ptr::null_mut()),
+        }
+    }
+
+    /// Where the next byte goes.
+    pub fn next(&self) -> *mut u8 {
+        self.next.load(Relaxed)
+    }
+
+    /// Lets the next bytes go here.
+    ///
+    /// # Safety
+    ///
+    /// Only the program may write to these bytes until the room is taken away.
+    pub unsafe fn open(&self, next: *mut u8, end: *mut u8) {
+        self.next.store(next, Relaxed);
+        self.end.store(end, Relaxed);
+    }
+
+    /// Takes away what's left. The next byte is written with a call then.
+    pub fn close(&self) {
+        self.end.store(ptr::null_mut(), Relaxed);
+    }
+
+    /// Adds a byte, or says that there's no room.
+    #[inline]
+    fn put(&self, byte: u8) -> bool {
+        let next = self.next();
+        if next >= self.end.load(Relaxed) {
+            return false;
+        }
+        // SAFETY: `open` has promised that.
+        unsafe { next.write(byte) };
+        // Whoever looks at it in between doesn't see this byte yet.
+        self.next.store(next.wrapping_add(1), Release);
+        true
+    }
+}
+
 /// Runs a program from start to end.
+#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
 pub fn run(
     program: &mut Program,
     settings: &Settings,
     input: &mut dyn Read,
-    output: &mut dyn Write,
+    output: &mut dyn Output,
 ) -> Result<(), Stop> {
+    program.begin(settings.jit && jit::SUPPORTED);
     let result = match settings.cell_size {
         CellSize::Bits8 => execute::<u8>(program, settings, input, output),
         CellSize::Bits16 => execute::<u16>(program, settings, input, output),
@@ -80,54 +169,294 @@ pub fn run(
     result.and(flushed)
 }
 
-/// Runs a program a few steps at a time, until its loops are worked out as far
-/// as that's worth it, and then the rest in one go.
+/// Runs a program on a new tape.
 fn execute<C: Cell>(
     program: &mut Program,
     settings: &Settings,
     input: &mut dyn Read,
-    output: &mut dyn Write,
+    output: &mut dyn Output,
 ) -> Result<(), Stop> {
-    let mut input = Input::new(input);
-    let mut tape = Tape::<C>::new(settings);
-    let mut cache = LoopCache::default();
+    let mut io = Io::new(Input::new(input), output, settings.eof);
+    // `vec!` asks the system for zeros, which it only provides where the program
+    // goes. That's why a long tape costs nothing.
+    let mut memory = vec![C::default(); settings.tape.get() + 2 * jit::MARGIN];
+    let mut tape = Tape {
+        cells: &mut memory[jit::MARGIN..][..settings.tape.get()],
+        wrap: settings.wrap,
+    };
+    if settings.jit && jit::SUPPORTED {
+        with_jit(program, &mut tape, &mut io)
+    } else {
+        without_jit(program, &mut tape, &mut io, Place::default())
+    }
+}
+
+/// Runs a program a few steps at a time. Once an outermost loop has been
+/// worked out, the interpreter can run to its end without counting steps.
+fn without_jit<C: Cell>(
+    program: &mut Program,
+    tape: &mut Tape<C>,
+    io: &mut Io,
+    mut place: Place,
+) -> Result<(), Stop> {
     let mut nests = Vec::new();
-    let mut memory = Vec::new();
-    let mut place = Place::default();
-    let mut limit = program.patience.steps;
+    let mut learned = nest::Learned::default();
+    let mut early = Some(EARLY);
+    let limit = program.patience.steps;
     if limit == 0 {
         program.work_out();
     }
-    loop {
+    let count = program.steps.len();
+    while place.step < count {
+        let until = program.worked_out(place.step);
+        // A worked-out loop can take any amount of time, even if it has
+        // no special routine or was prepared on a previous run.
+        if let Some(left) = early {
+            if left == 0 || until.is_some() || !program.nests.is_empty() {
+                io.be_prompt()?;
+                early = None;
+            } else {
+                early = Some(left - 1);
+            }
+        }
         let new = program.nests[nests.len()..].iter();
-        nests.extend(new.map(nest::Routines::new));
-        let mut shared = nest::Shared::new(program, memory);
+        nests.extend(new.map(|nest| nest::Routines::new(nest, None)));
         let mut run = Run {
             program,
-            eof: settings.eof,
-            input: &mut input,
-            output,
-            tape: &mut tape,
+            tape,
             nests: &nests,
-            shared: &mut shared,
-            cache: &mut cache,
+            shared: &mut nest::Shared::new(program, io, &mut learned),
         };
-        if limit == 0 {
-            return run.steps::<TO_THE_END>(place).map(|_| ());
+        if let Some(until) = until {
+            place = run.run::<TO_THE_END>(Place { until, ..place })?;
+            continue;
         }
-        let ran = run.steps::<SOME>(Place {
+        place = run.steps(Place {
             left: limit,
             ..place
-        });
-        place = ran?;
-        if place.step >= program.steps.len() {
-            return Ok(());
+        })?;
+        if place.step >= count {
+            break;
         }
-        memory = shared.memory;
-        if program.has_run(place.last) {
-            limit = 0;
+        program.has_run(place.last);
+    }
+    Ok(())
+}
+
+/// Runs a program one step after the other, and turns each loop that takes a
+/// while into machine code. No other loop is around such a loop, so the program
+/// never gets there again once it has ended.
+fn with_jit<C: Cell>(program: &mut Program, tape: &mut Tape<C>, io: &mut Io) -> Result<(), Stop> {
+    let mut place = Place::default();
+    match until_worth_it(program, &mut place, 0, &mut |place| {
+        plain(program, tape, io, place)
+    })? {
+        Some(steps) => C::with_drafts(program, tape, io, place, steps),
+        None => Ok(()),
+    }
+}
+
+/// Goes on with a loop that's worth a draft.
+#[inline(always)]
+fn with_drafts<C: Cell>(
+    program: &mut Program,
+    tape: &mut Tape<C>,
+    io: &mut Io,
+    mut place: Place,
+    mut steps: Range<usize>,
+) -> Result<(), Stop> {
+    let mut nests = Vec::new();
+    let mut learned = nest::Learned::default();
+    loop {
+        let end = steps.end;
+        let mut shared = nest::Shared::new(program, io, &mut learned);
+        let Some(draft) = jit::Draft::new(&mut shared, tape, steps) else {
+            break;
+        };
+        place = with_draft(program, tape, io, &mut learned, &mut nests, draft, place)?;
+        if place.step < end {
+            // The draft stopped early because a link failed.
+            break;
+        }
+        // The memory for code is there now, which took most of the time.
+        let mut run = |place| plain(program, tape, io, place);
+        match until_worth_it(program, &mut place, end, &mut run)? {
+            Some(next) => steps = next,
+            None => return Ok(()),
         }
     }
+    // The draft may have changed earlier loops. The original program has
+    // the same step numbers, so resume there with the current tape and I/O.
+    program.begin(false);
+    without_jit(program, tape, io, place)
+}
+
+/// Runs steps that aren't in a loop that has been worked out.
+fn plain<C: Cell>(
+    program: &Program,
+    tape: &mut Tape<C>,
+    io: &mut Io,
+    place: Place,
+) -> Result<Place, Stop> {
+    // So they leave nothing in there, and there's nothing to free.
+    let mut nothing = ManuallyDrop::new(nest::Learned::default());
+    let mut run = Run {
+        program,
+        tape,
+        nests: &[],
+        shared: &mut nest::Shared::new(program, io, &mut nothing),
+    };
+    run.steps(place)
+}
+
+/// Runs one step after the other until one of the loops that no other one is
+/// around has taken so long that it's worth a draft. Returns the steps for that,
+/// or nothing once the program has ended.
+///
+/// The step `outer` isn't in a loop, and comes before `place` or right there.
+/// With 0, there hasn't been a draft yet.
+#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+fn until_worth_it(
+    program: &Program,
+    place: &mut Place,
+    mut outer: usize,
+    run: &mut dyn FnMut(Place) -> Result<Place, Stop>,
+) -> Result<Option<Range<usize>>, Stop> {
+    let (count, draft) = (program.steps.len(), program.patience.draft);
+    let first = outer == 0;
+    // A look now and then takes less time than to count each loop's steps.
+    let some = (draft / 6).max(1);
+    let (mut all, mut here) = (0, 0);
+    loop {
+        *place = run(Place {
+            left: some,
+            ..*place
+        })?;
+        if place.step >= count {
+            return Ok(None);
+        }
+        let before = outer;
+        let mut end = program.last(outer) + 1;
+        while end <= place.step {
+            outer = end;
+            end = program.last(end) + 1;
+        }
+        // A final sample can take the count past even the largest threshold.
+        let ran = u64::from(some);
+        all += ran;
+        here = if outer == before { here + ran } else { 0 };
+        let size = end - outer;
+        let worth = if first {
+            u64::from(draft) * (size / 512).max(1) as u64
+        } else {
+            0
+        };
+        if outer == place.step || here < worth && all / 2 < worth {
+            continue;
+        }
+        // A later loop can be arbitrarily large and never run at all.
+        // Leave it to the interpreter until it earns its own draft.
+        return Ok(Some(outer..end));
+    }
+}
+
+/// How often a program comes back from its steps or its draft before what it has
+/// printed goes out. That's every few microseconds, or a bit later for very large
+/// programs, and most of them end sooner.
+const EARLY: u32 = 16;
+
+/// Runs a part of a program with its draft, compiles loops once they are worth
+/// it, and returns where the program goes on after that part.
+fn with_draft<C: Cell>(
+    program: &mut Program,
+    tape: &mut Tape<C>,
+    io: &mut Io,
+    learned: &mut nest::Learned<C>,
+    nests: &mut Vec<nest::Routines<C>>,
+    mut draft: jit::Draft,
+    mut place: Place,
+) -> Result<Place, Stop> {
+    let mut early = 0..EARLY;
+    loop {
+        // The loops are up to the draft.
+        let mut run = Run {
+            program,
+            tape,
+            nests: &[],
+            shared: &mut nest::Shared::new(program, io, learned),
+        };
+        let chosen = loop {
+            let ran = draft.run(nests, run.tape.cells, place, run.shared)?;
+            if early.next().is_none() {
+                run.shared.io.be_prompt()?;
+            }
+            match ran {
+                Ran::Steps(at) => {
+                    // It can only go on after a jump.
+                    place = run.steps(at)?;
+                    if !draft.has(place.step) {
+                        return Ok(place);
+                    }
+                }
+                Ran::Over(at) => {
+                    place = at;
+                    let jit = &run.shared.learned.jit;
+                    if let Some(chosen) = draft.choose(at.step - 1, at.pointer, program, jit) {
+                        break chosen;
+                    }
+                }
+            }
+        };
+        // A routine can take any amount of time.
+        io.be_prompt()?;
+        program.work_out_loop(chosen.start, chosen.end, chosen.repeats);
+        if chosen.repeats {
+            learned.cache = LoopCache::after_draft(chosen.start);
+        }
+        let new = program.nests[nests.len()..].iter();
+        nests.extend(new.map(|nest| nest::Routines::new(nest, Some(jit::exits(nest, program)))));
+        let id = |seen: &nest::Seen| match program.steps[seen.start].action {
+            Action::Nest(index) => Some(index as usize),
+            _ => None,
+        };
+        let seen = draft.seen(chosen.loops);
+        for this in &seen {
+            let outer = this.outer.map(|outer| &seen[outer]);
+            // To remember a loop also takes care of one that it runs only once.
+            let covered = outer.is_some_and(|outer| {
+                this.runs < 2 * outer.runs && id(outer).is_some_and(|id| nests[id].is_better())
+            });
+            if let Some(id) = id(this) {
+                nests[id].after_draft(this, covered, tape.cells.len(), learned);
+                learned.jit.after_draft(this, program, id);
+            }
+        }
+        if let Action::Nest(index) = program.steps[chosen.start].action
+            && !draft.link::<C>(&program.nests[index as usize], &mut learned.jit)
+        {
+            return Ok(place);
+        }
+    }
+}
+
+/// A loop that's worth more than a draft.
+struct Chosen {
+    /// Its first and last step.
+    start: usize,
+    end: usize,
+    /// This loop and those in it, by number.
+    loops: Range<usize>,
+    /// Whether its rounds may repeat.
+    repeats: bool,
+}
+
+/// What a draft needs before it can go on.
+#[allow(dead_code, reason = "without a JIT, there are no drafts")]
+enum Ran {
+    /// The next steps have to run without it.
+    Steps(Place),
+    /// A loop's counter is over.
+    Over(Place),
 }
 
 /// How many steps a loop takes with these cells, up to a limit.
@@ -141,91 +470,83 @@ fn steps_taken<C: Cell>(program: &Program, nest: &Nest, cells: &[C], pointer: us
         until: nest.end + 1,
         last: 0,
     };
-    let taken = experiment(program, cells, place, &mut LoopCache::default());
+    let (taken, _) = experiment(program, &mut cells.to_vec(), place, LoopCache::default());
     taken.map_or(LIMIT, |place| LIMIT - place.left)
 }
 
-/// Runs steps without I/O on a private tape that ends after these cells.
+/// Runs steps without I/O on the caller's private copy of some cells. A
+/// successful experiment can't have depended on any cell outside that copy.
 fn experiment<C: Cell>(
     program: &Program,
-    cells: &[C],
+    cells: &mut [C],
     place: Place,
-    cache: &mut LoopCache<C>,
-) -> Result<Place, Stop> {
-    let mut nothing = io::empty();
+    cache: LoopCache<C>,
+) -> (Result<Place, Stop>, LoopCache<C>) {
+    let (mut nothing, mut nowhere) = (io::empty(), io::sink());
+    let mut io = Io::new(Input::new(&mut nothing), &mut nowhere, Eof::Zero);
+    let mut learned = nest::Learned::default();
+    learned.cache = cache;
     let mut run = Run {
         program,
-        eof: Eof::Zero,
-        input: &mut Input::none(&mut nothing),
-        output: &mut io::sink(),
-        tape: &mut Tape {
-            cells: cells.to_vec(),
-            wrap: false,
-        },
+        tape: &mut Tape { cells, wrap: false },
         nests: &[],
-        shared: &mut nest::Shared::new(program, Vec::new()),
-        cache,
+        shared: &mut nest::Shared::new(program, &mut io, &mut learned),
     };
-    run.steps::<RECORD>(place)
+    (run.run::<RECORD>(place), learned.cache)
 }
 
 /// Where a program is.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Place {
     pointer: usize,
     step: usize,
-    /// How many steps it can take.
+    /// How many steps it can take, if there's a limit.
     left: u32,
-    /// The step to stop at.
+    /// The step where it stops if there's no limit, or at the first one after it.
     until: usize,
     /// The step that took the last of `left`.
     last: usize,
 }
 
-impl Default for Place {
-    fn default() -> Self {
-        Self {
-            pointer: 0,
-            step: 0,
-            left: u32::MAX,
-            until: usize::MAX,
-            last: 0,
-        }
-    }
-}
-
-/// How to run: without a limit, for some steps, or for some steps as an
-/// experiment, which takes no shortcuts through whole loops.
+/// How to run: up to a step, for some steps, or both as an experiment, which
+/// takes no shortcuts through whole loops.
 const TO_THE_END: u8 = 0;
 const SOME: u8 = 1;
 const RECORD: u8 = 2;
 
 /// A program that's running, and everything it works with.
-struct Run<'a, 'i, 's, C> {
+struct Run<'a, 'i, 's, 't, C> {
     program: &'a Program<'a>,
-    eof: Eof,
-    input: &'a mut Input<'i>,
-    output: &'a mut dyn Write,
-    tape: &'a mut Tape<C>,
+    tape: &'a mut Tape<'t, C>,
     nests: &'a [nest::Routines<C>],
-    shared: &'a mut nest::Shared<'s, C>,
-    cache: &'a mut LoopCache<C>,
+    shared: &'a mut nest::Shared<'s, 'i, C>,
 }
 
-impl<C: Cell> Run<'_, '_, '_, C> {
+impl<C: Cell> Run<'_, '_, '_, '_, C> {
+    /// Runs some steps from this place on and returns where it stopped.
+    fn steps(&mut self, place: Place) -> Result<Place, Stop> {
+        C::steps(self, place)
+    }
+
     /// Runs the program from this place on and returns where it stopped.
-    fn steps<const MODE: u8>(&mut self, mut place: Place) -> Result<Place, Stop> {
+    #[inline(always)]
+    fn run<const MODE: u8>(&mut self, mut place: Place) -> Result<Place, Stop> {
         let Self {
             program,
-            eof,
-            input,
-            output,
             tape,
             nests,
             shared,
-            cache,
         } = self;
-        let (program, eof) = (*program, *eof);
+        let program = *program;
+        let steps = match MODE {
+            SOME => &program.steps,
+            _ => &program.steps[..place.until],
+        };
+        // As a copy, it stays in registers. Otherwise every step would load it.
+        let tape = &mut Tape {
+            cells: &mut *tape.cells,
+            wrap: tape.wrap,
+        };
         let Place {
             mut pointer,
             step: mut next,
@@ -238,7 +559,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
             Edge::Left(moves) => Stop::BeforeTape(program.offset(step, moves)),
             Edge::Right(moves) => Stop::AfterTape(program.offset(step, moves)),
         };
-        let mut step = program.steps.get(next);
+        let mut step = steps.get(next);
         // Where the steps it can take would end if there were no jumps. Each jump
         // moves that along, so all other steps get by without counting. A jump is
         // also where it stops then.
@@ -256,7 +577,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
                     goal += to as isize - after;
                 }
                 next = to;
-                step = program.steps.get(next);
+                step = steps.get(next);
                 continue;
             }};
         }
@@ -265,6 +586,9 @@ impl<C: Cell> Run<'_, '_, '_, C> {
         // of the tape and only ends on it.
         macro_rules! take_over {
             () => {{
+                if let Some(stop) = shared.io.stop.take() {
+                    return Err(stop);
+                }
                 pointer = shared.pointer;
                 if MODE == SOME {
                     goal += shared.step as isize - (next + 1) as isize;
@@ -278,7 +602,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
         macro_rules! run_nest {
             ($index:expr) => {{
                 let index: usize = $index;
-                let at = nests[index].run(nests, &mut tape.cells, pointer, shared);
+                let at = nests[index].run(nests, tape.cells, pointer, shared);
                 if at == nest::LEFT {
                     take_over!();
                 }
@@ -300,7 +624,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
         // shared fetch would wait for the cell every time.
         while let Some(&Step { by, action }) = step {
             if MODE == RECORD {
-                if place.left == 0 || next == place.until {
+                if place.left == 0 {
                     break;
                 }
                 place.left -= 1;
@@ -312,15 +636,15 @@ impl<C: Cell> Run<'_, '_, '_, C> {
             match action {
                 Action::Stay => {}
                 Action::Add(amount) => *cell = cell.plus(amount),
-                Action::Output => output.write_all(&[cell.low_byte()]).map_err(Stop::Output)?,
-                Action::Input => match (input.next(output)?, eof) {
-                    (Some(byte), _) => *cell = C::from(byte),
-                    (None, Eof::Zero) => *cell = zero,
-                    (None, Eof::MinusOne) => *cell = zero.plus(u32::MAX),
-                    (None, Eof::Unchanged) => {}
-                },
-                Action::Open(end) => {
+                Action::Output => shared.io.print(cell.low_byte())?,
+                Action::Input => shared.io.read(cell)?,
+                Action::Open { end, .. } => {
                     if *cell == zero {
+                        jump!(end as usize + 1);
+                    }
+                }
+                Action::Divide { end, division } => {
+                    if *cell == zero || divide(&mut tape.cells[pointer..], division) {
                         jump!(end as usize + 1);
                     }
                 }
@@ -381,28 +705,25 @@ impl<C: Cell> Run<'_, '_, '_, C> {
                     }
                 }
                 Action::Repeat { start, nest } => {
+                    let cache = &mut shared.learned.cache;
                     if MODE == RECORD {
                         if Some(start as usize) == cache.start {
                             if pointer != 0 || *cell == zero {
                                 break;
                             }
-                            cache.after.copy_from_slice(&tape.cells);
+                            cache.after.copy_from_slice(tape.cells);
                             cache.rounds += 1;
                         }
                     } else if *cell != zero {
-                        // A loop that never repeats itself runs as a nest instead.
-                        let watched = nests.get(nest as usize);
-                        if watched.is_some_and(|nest| nest.trials.get() == 0) {
-                            another_round!(nest as usize);
-                        }
-                        let repeated =
-                            cache.repeat(program, start as usize, &mut tape.cells[pointer..]);
-                        if let Some(nest) = watched {
-                            nest.trials.set(if repeated {
-                                TRIAL
-                            } else {
-                                nest.trials.get() - 1
-                            });
+                        match nests.get(nest as usize) {
+                            // A loop that never repeats itself runs as a nest instead.
+                            Some(watched) if watched.trials.get() == 0 => {
+                                another_round!(nest as usize);
+                            }
+                            Some(watched) => watched.watch(cache, program, tape.cells, pointer),
+                            None => {
+                                cache.repeat(program, start as usize, &mut tape.cells[pointer..]);
+                            }
                         }
                     }
                     if tape.cells[pointer] != zero {
@@ -414,7 +735,8 @@ impl<C: Cell> Run<'_, '_, '_, C> {
                     if *cell == zero {
                         jump!(program.after[index]);
                     }
-                    if MODE != RECORD && nests[index].trials.get() == 0 {
+                    let starts = |nest: &nest::Routines<C>| nest.trials.get() == 0;
+                    if MODE != RECORD && nests.get(index).is_some_and(starts) {
                         run_nest!(index);
                     }
                 }
@@ -444,7 +766,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
                         shared.step = next;
                         nest::LEFT
                     } else {
-                        nest::block(block, nests, &mut tape.cells, pointer, shared)
+                        nest::block(block, nests, tape.cells, pointer, shared)
                     };
                     if at == nest::LEFT {
                         take_over!();
@@ -466,7 +788,7 @@ impl<C: Cell> Run<'_, '_, '_, C> {
                 }
             }
             next += 1;
-            step = program.steps.get(next);
+            step = steps.get(next);
         }
         (place.pointer, place.step) = (pointer, next);
         Ok(place)
@@ -478,44 +800,65 @@ impl<C: Cell> Run<'_, '_, '_, C> {
 // record after a long run of jumps back to the same loop. These limits
 // affect the cost of a miss, never what the program computes.
 const WINDOW: usize = 28;
-const WARMUP: usize = 8192;
-/// After how many rounds without a repetition a loop stops being watched.
+const WARMUP: u64 = 8192;
+/// After how many rounds without a repetition a loop stops being watched, and
+/// after how many that moved the pointer.
 const TRIAL: u32 = WARMUP as u32 + 1024;
+const MOVES: u32 = 16;
 
 /// How many steps an experiment with such a loop can take.
 const EXPERIMENT: u32 = 65_536;
 
 struct LoopCache<C> {
     start: Option<usize>,
-    visits: usize,
+    visits: u64,
     before: [C; WINDOW],
     after: [C; WINDOW],
     rounds: usize,
     /// Whether to learn again: not yet, in this round, or never.
     again: Option<bool>,
+    /// Where the last round ended.
+    pointer: usize,
 }
 
-impl<C: Cell> Default for LoopCache<C> {
+impl<C: Default> Default for LoopCache<C> {
     fn default() -> Self {
         Self {
             start: None,
             visits: 0,
-            before: [C::default(); WINDOW],
-            after: [C::default(); WINDOW],
+            before: std::array::from_fn(|_| C::default()),
+            after: std::array::from_fn(|_| C::default()),
             rounds: 0,
             again: Some(false),
+            pointer: 0,
         }
     }
 }
 
 impl<C: Cell> LoopCache<C> {
+    /// For a loop that has already gone around for as long as it has to.
+    fn after_draft(start: usize) -> Self {
+        Self {
+            start: Some(start),
+            visits: WARMUP - 1,
+            ..Self::default()
+        }
+    }
+
+    /// Gets ready for another loop.
+    #[cold]
+    #[inline(never)]
+    fn begin(&mut self, start: usize) {
+        self.start = Some(start);
+        self.visits = 0;
+        self.rounds = 0;
+        self.again = Some(false);
+    }
+
     #[inline]
     fn repeat(&mut self, program: &Program, start: usize, cells: &mut [C]) -> bool {
         if self.start != Some(start) {
-            self.start = Some(start);
-            self.visits = 0;
-            self.rounds = 0;
-            self.again = Some(false);
+            self.begin(start);
         }
         self.visits = self.visits.saturating_add(1);
         if self.visits < WARMUP {
@@ -555,10 +898,12 @@ impl<C: Cell> LoopCache<C> {
         let place = Place {
             step: start + 1,
             left: EXPERIMENT,
+            until: program.steps.len(),
             ..Place::default()
         };
         // Where it ends doesn't matter, only what it saves on the way.
-        let _ = experiment(program, window, place, self);
+        let mut cells = *window;
+        (_, *self) = experiment(program, &mut cells, place, std::mem::take(self));
     }
 }
 
@@ -568,19 +913,29 @@ trait Cell: Copy + Default + PartialEq + From<u8> + 'static {
     fn times(self, factor: u32) -> u32;
     fn low_byte(self) -> u8;
 
+    /// [`Run::steps`], [`Tape::find`] and [`with_drafts`]. If they had a body here,
+    /// everything they call would count as public, and that's harder to optimize.
+    fn steps(run: &mut Run<Self>, place: Place) -> Result<Place, Stop>;
+    fn find(tape: &Tape<Self>, at: usize, by: isize, wanted: Self) -> Result<usize, Edge>;
+    fn with_drafts(
+        program: &mut Program,
+        tape: &mut Tape<Self>,
+        io: &mut Io,
+        place: Place,
+        steps: Range<usize>,
+    ) -> Result<(), Stop>;
+
     /// Goes on with a search from a cell on the tape. Stops at a cell with the
     /// wanted value, or at the last one before the end of the tape.
     ///
     /// # Safety
     ///
     /// `at` has to be less than `len`, the length of the tape.
-    unsafe fn far(cells: *const Self, len: usize, at: usize, by: isize, wanted: Self) -> usize {
-        unsafe { nest::far(cells, len, at, by, wanted) }
-    }
+    unsafe fn far(cells: *const Self, len: usize, at: usize, by: isize, wanted: Self) -> usize;
 }
 
 macro_rules! cell {
-    ($($size:ty { $($far:tt)* })*) => {$(
+    ($size:ty, $far:path $(, #[$start:meta], #[$draft:meta])?) => {
         impl Cell for $size {
             fn plus(self, amount: u32) -> Self {
                 self.wrapping_add(amount as Self)
@@ -594,24 +949,97 @@ macro_rules! cell {
                 self as u8
             }
 
-            $($far)*
+            $(#[$start])?
+            fn steps(run: &mut Run<Self>, place: Place) -> Result<Place, Stop> {
+                run.run::<SOME>(place)
+            }
+
+            $(#[$start])?
+            fn find(tape: &Tape<Self>, at: usize, by: isize, wanted: Self) -> Result<usize, Edge> {
+                tape.search(at, by, wanted)
+            }
+
+            #[inline(never)]
+            $(#[$draft])?
+            fn with_drafts(
+                program: &mut Program,
+                tape: &mut Tape<Self>,
+                io: &mut Io,
+                place: Place,
+                steps: Range<usize>,
+            ) -> Result<(), Stop> {
+                with_drafts(program, tape, io, place, steps)
+            }
+
+            $(#[$draft])?
+            unsafe fn far(
+                cells: *const Self,
+                len: usize,
+                at: usize,
+                by: isize,
+                wanted: Self,
+            ) -> usize {
+                unsafe { $far(cells, len, at, by, wanted) }
+            }
         }
-    )*};
+    };
 }
 
-cell! {
-    u8 {
-        unsafe fn far(cells: *const Self, len: usize, at: usize, by: isize, wanted: Self) -> usize {
-            unsafe { nest::far_bytes(cells, len, at, by, wanted) }
-        }
+// Nearly every program has cells with 8 bits. So these functions share their pages
+// with others that it needs, and not with the ones for larger cells.
+cell!(
+    u8,
+    nest::far_bytes,
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))],
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+);
+cell!(u16, nest::far);
+cell!(u32, nest::far);
+
+/// Runs a loop that divides all at once, if that's possible. The first of these
+/// cells is its own, and isn't 0.
+#[inline]
+fn divide<C: Cell>(cells: &mut [C], division: Division) -> bool {
+    let Division {
+        copies,
+        rest,
+        least,
+    } = division;
+    let Some(([number, copy], _)) = cells.split_first_chunk() else {
+        return false;
+    };
+    let (number, copy) = (*number, *copy);
+    let after = 1 + usize::from(copies);
+    let Some([divisor, remainder, quotient, zeros @ ..]) = cells
+        .get_mut(after..)
+        .and_then(|cells| cells.first_chunk_mut::<5>())
+    else {
+        return false;
+    };
+    let value = |cell: C| u64::from(cell.times(1));
+    let cell = |value: u64| C::default().plus(value as u32);
+    let [now, by, before] = [number, *divisor, *remainder].map(value);
+    let (rest, sum) = (u64::from(rest), by + before);
+    // All of the sum has to fit into the remainder.
+    let fits = by != 0 && sum <= value(cell(u64::MAX)) && sum >= rest + u64::from(least);
+    if !fits || *zeros != [C::default(); 2] {
+        return false;
     }
-    u16 {}
-    u32 {}
+    let (period, rounds) = (sum - rest, before + now - rest);
+    let left = rounds % period;
+    *quotient = quotient.plus((rounds / period) as u32);
+    *remainder = cell(left + rest);
+    *divisor = cell(period - left);
+    if copies {
+        cells[1] = copy.plus(now as u32);
+    }
+    cells[0] = C::default();
+    true
 }
 
 /// The cells, and what happens at their ends.
-struct Tape<C> {
-    cells: Vec<C>,
+struct Tape<'a, C> {
+    cells: &'a mut [C],
     wrap: bool,
 }
 
@@ -621,16 +1049,7 @@ enum Edge {
     Right(usize),
 }
 
-impl<C: Cell> Tape<C> {
-    /// `vec!` asks the system for zeros, which it only provides where the
-    /// program goes. That's why a long tape costs nothing.
-    fn new(settings: &Settings) -> Self {
-        Self {
-            cells: vec![C::default(); settings.tape.get()],
-            wrap: settings.wrap,
-        }
-    }
-
+impl<C: Cell> Tape<'_, C> {
     /// Where the pointer is after a move.
     #[inline]
     fn shift(&self, pointer: usize, by: isize) -> Result<usize, Edge> {
@@ -699,11 +1118,14 @@ impl<C: Cell> Tape<C> {
     }
 
     /// Searches for a value from this cell on.
-    ///
+    fn find(&self, at: usize, stride: isize, wanted: C) -> Result<usize, Edge> {
+        C::find(self, at, stride, wanted)
+    }
+
     /// Tests a block together so long searches can use vector instructions.
     /// Leaves the final move and any wrapping to the ordinary bounds check.
-    #[inline]
-    fn find(&self, mut at: usize, stride: isize, wanted: C) -> Result<usize, Edge> {
+    #[inline(always)]
+    fn search(&self, mut at: usize, stride: isize, wanted: C) -> Result<usize, Edge> {
         if self.cells[at] != wanted {
             // Many scans end on the very next cell.
             at = self.shift(at, stride)?;
@@ -802,54 +1224,149 @@ impl<C: Cell> Tape<C> {
     }
 }
 
+/// A program's input and output.
+struct Io<'a> {
+    input: Input<'a>,
+    output: &'a mut dyn Output,
+    room: &'static Room,
+    eof: Eof,
+    /// Why machine code had to stop the program. Whoever called it takes that
+    /// right away, so nothing is left to free at the end.
+    stop: ManuallyDrop<Option<Stop>>,
+}
+
+impl<'a> Io<'a> {
+    fn new(input: Input<'a>, output: &'a mut dyn Output, eof: Eof) -> Self {
+        let room = output.room();
+        Self {
+            input,
+            output,
+            room,
+            eof,
+            stop: ManuallyDrop::new(None),
+        }
+    }
+
+    #[inline]
+    fn print(&mut self, byte: u8) -> Result<(), Stop> {
+        if self.room.put(byte) {
+            return Ok(());
+        }
+        self.output.write_all(&[byte]).map_err(Stop::Output)
+    }
+
+    /// Sees to it that what's printed comes out soon from now on.
+    fn be_prompt(&mut self) -> Result<(), Stop> {
+        self.output.be_prompt().map_err(Stop::Output)
+    }
+
+    fn read<C: Cell>(&mut self, cell: &mut C) -> Result<(), Stop> {
+        match (self.input.next(self.output)?, self.eof) {
+            (Some(byte), _) => *cell = C::from(byte),
+            (None, Eof::Zero) => *cell = C::default(),
+            (None, Eof::MinusOne) => *cell = C::default().plus(u32::MAX),
+            (None, Eof::Unchanged) => {}
+        }
+        Ok(())
+    }
+}
+
 /// The program's input, one byte at a time.
 struct Input<'a> {
-    reader: BufReader<&'a mut dyn Read>,
+    reader: &'a mut dyn Read,
+    buffer: Vec<u8>,
+    waiting: Waiting,
     ended: bool,
 }
 
+/// The part of a buffer that's waiting to be read. Machine code takes bytes from
+/// it too.
+#[repr(C)]
+struct Waiting {
+    next: *const u8,
+    end: *const u8,
+}
+
 impl<'a> Input<'a> {
-    fn new(input: &'a mut dyn Read) -> Self {
+    /// How many bytes to ask for at once.
+    const SIZE: usize = 8192;
+
+    fn new(reader: &'a mut dyn Read) -> Self {
         Self {
-            reader: BufReader::new(input),
+            reader,
+            buffer: Vec::new(),
+            waiting: Waiting {
+                next: ptr::null(),
+                end: ptr::null(),
+            },
             ended: false,
         }
     }
 
-    /// Input for steps that don't read any.
-    fn none(input: &'a mut dyn Read) -> Self {
-        Self {
-            reader: BufReader::with_capacity(0, input),
-            ended: true,
+    /// The next byte, or nothing once the input has ended.
+    #[inline]
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    fn next(&mut self, output: &mut dyn Output) -> Result<Option<u8>, Stop> {
+        if self.waiting.next == self.waiting.end && !self.fill(output)? {
+            return Ok(None);
+        }
+        let next = self.waiting.next;
+        // SAFETY: at least one byte is waiting.
+        unsafe {
+            self.waiting.next = next.add(1);
+            Ok(Some(*next))
         }
     }
 
-    /// The next byte, or nothing once the input has ended. On a terminal the
-    /// end is only a key press, so it's remembered rather than asked for again.
-    fn next(&mut self, output: &mut dyn Write) -> Result<Option<u8>, Stop> {
+    /// Waits for more bytes, or says that the input has ended. On a terminal
+    /// that's only a key press, so it's remembered rather than asked for again.
+    fn fill(&mut self, output: &mut dyn Output) -> Result<bool, Stop> {
         if self.ended {
-            return Ok(None);
+            return Ok(false);
         }
-        if self.reader.buffer().is_empty() {
-            // Reading can wait for an answer to what the program just printed.
-            output.flush().map_err(Stop::Output)?;
+        // Reading can wait for an answer to what the program just printed.
+        output.flush().map_err(Stop::Output)?;
+        if self.buffer.is_empty() {
+            self.buffer = vec![0; Self::SIZE];
         }
-        let byte = loop {
-            match self.reader.fill_buf() {
-                Ok(bytes) => break bytes.first().copied(),
+        let count = loop {
+            match self.reader.read(&mut self.buffer) {
+                Ok(count) => break count,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => return Err(Stop::Input(error)),
             }
         };
-        self.reader.consume(usize::from(byte.is_some()));
-        self.ended = byte.is_none();
-        Ok(byte)
+        let Range { start, end } = self.buffer[..count].as_ptr_range();
+        self.waiting = Waiting { next: start, end };
+        self.ended = count == 0;
+        Ok(!self.ended)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_stops_before_the_next_loop_even_at_the_largest_threshold() {
+        let mut program = Program::parse(b"[.-][.>+<]").unwrap();
+        let first_end = program.last(0) + 1;
+        assert!(first_end < program.steps.len());
+        // Emulate jumps back to the first loop's body without actually
+        // running billions of steps.
+        for draft in [0, 1536, u32::MAX] {
+            program.patience.draft = draft;
+            let mut samples = 0;
+            let steps = until_worth_it(&program, &mut Place::default(), 0, &mut |place| {
+                samples += 1;
+                assert!(samples <= 7);
+                Ok(Place { step: 1, ..place })
+            })
+            .unwrap();
+            assert_eq!(steps, Some(0..first_end));
+            assert_eq!(samples, draft.div_ceil((draft / 6).max(1)).max(1));
+        }
+    }
 
     #[test]
     fn replay_requires_the_same_loop_and_all_the_same_cells() {

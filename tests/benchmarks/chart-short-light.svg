@@ -1,0 +1,939 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 5410" role="img" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title>non-JIT  /  Short programs. Median wall time in µs. Lower is faster.</title>
+<rect width="940" height="5410" rx="10" fill="#ffffff"/>
+<text x="20" y="31" fill="#191919" font-size="20" font-weight="650" text-anchor="start">non-JIT  /  Short programs</text>
+<text x="920" y="31" fill="#595959" font-size="14" font-weight="400" text-anchor="end">turbofuck 0abcb1a   ·   Apple M5 Pro · macOS 27.3.1 · arm64</text>
+<text x="20" y="57" fill="#595959" font-size="14" font-weight="400" text-anchor="start">Median time in µs, lower is faster. Each pair has its own scale. Only matching output counts.</text>
+<text x="20" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Program</text>
+<rect x="252" y="85" width="12.00" height="12" rx="2" fill="#e15717"/>
+<text x="272" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">turbofuck</text>
+<rect x="388" y="85" width="12.00" height="12" rx="2" fill="#7b838d"/>
+<text x="408" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Fastest rival</text>
+<text x="672" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">turbofuck</text>
+<text x="784" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">Rival</text>
+<text x="808" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Interpreter</text>
+<path d="M20 111H920" stroke="#e8ebee"/>
+<text x="20" y="136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">3c1u-bench</text>
+<rect x="252" y="121" width="296.30" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,055.33</text>
+<text x="784" y="136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,075.62</text>
+<text x="808" y="136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 151H920" stroke="#e8ebee"/>
+<text x="20" y="176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-392quine</text>
+<rect x="252" y="161" width="285.32" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">978.42</text>
+<text x="784" y="176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,035.62</text>
+<text x="808" y="176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 191H920" stroke="#e8ebee"/>
+<text x="20" y="216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-400quine</text>
+<rect x="252" y="201" width="285.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">977.08</text>
+<text x="784" y="216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,034.17</text>
+<text x="808" y="216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 231H920" stroke="#e8ebee"/>
+<text x="20" y="256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-chessboard</text>
+<rect x="252" y="241" width="278.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,067.58</text>
+<text x="784" y="256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,157.08</text>
+<text x="808" y="256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 271H920" stroke="#e8ebee"/>
+<text x="20" y="296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-dquine</text>
+<rect x="252" y="281" width="290.87" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">957.04</text>
+<text x="784" y="296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">993.67</text>
+<text x="808" y="296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 311H920" stroke="#e8ebee"/>
+<text x="20" y="336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-head</text>
+<rect x="252" y="321" width="294.37" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">936.71</text>
+<text x="784" y="336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">961.00</text>
+<text x="808" y="336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 351H920" stroke="#e8ebee"/>
+<text x="20" y="376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-jabh</text>
+<rect x="252" y="361" width="297.76" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">937.42</text>
+<text x="784" y="376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">950.75</text>
+<text x="808" y="376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 391H920" stroke="#e8ebee"/>
+<text x="20" y="416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-life</text>
+<rect x="252" y="401" width="261.42" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,343.25</text>
+<text x="784" y="416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,551.75</text>
+<text x="808" y="416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 431H920" stroke="#e8ebee"/>
+<text x="20" y="456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-sierpinski</text>
+<rect x="252" y="441" width="296.90" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">963.04</text>
+<text x="784" y="456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">979.58</text>
+<text x="808" y="456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 471H920" stroke="#e8ebee"/>
+<text x="20" y="496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-squares</text>
+<rect x="252" y="481" width="300.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,067.67</text>
+<text x="784" y="496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,074.62</text>
+<text x="808" y="496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 511H920" stroke="#e8ebee"/>
+<text x="20" y="536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-tictactoe</text>
+<rect x="252" y="521" width="196.90" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,239.71</text>
+<text x="784" y="536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,969.08</text>
+<text x="808" y="536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 551H920" stroke="#e8ebee"/>
+<text x="20" y="576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-xmastree</text>
+<rect x="252" y="561" width="283.84" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">964.62</text>
+<text x="784" y="576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,026.33</text>
+<text x="808" y="576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 591H920" stroke="#e8ebee"/>
+<text x="20" y="616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-abc</text>
+<rect x="252" y="601" width="294.57" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">949.75</text>
+<text x="784" y="616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">973.71</text>
+<text x="808" y="616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 631H920" stroke="#e8ebee"/>
+<text x="20" y="656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-asciiart</text>
+<rect x="252" y="641" width="280.82" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,145.58</text>
+<text x="784" y="656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,232.00</text>
+<text x="808" y="656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 671H920" stroke="#e8ebee"/>
+<text x="20" y="696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-awib</text>
+<rect x="252" y="681" width="283.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,568.08</text>
+<text x="784" y="696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,807.12</text>
+<text x="808" y="696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 711H920" stroke="#e8ebee"/>
+<text x="20" y="736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-bench-2</text>
+<rect x="252" y="721" width="297.34" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="733" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,048.04</text>
+<text x="784" y="736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,064.46</text>
+<text x="808" y="736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 751H920" stroke="#e8ebee"/>
+<text x="20" y="776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-busy-beaver</text>
+<rect x="252" y="761" width="49.58" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,041.79</text>
+<text x="784" y="776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">18,528.38</text>
+<text x="808" y="776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 791H920" stroke="#e8ebee"/>
+<text x="20" y="816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-cat-3</text>
+<rect x="252" y="801" width="148.46" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,434.33</text>
+<text x="784" y="816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,917.79</text>
+<text x="808" y="816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rbf</text>
+<path d="M20 831H920" stroke="#e8ebee"/>
+<text x="20" y="856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-cell-size-4</text>
+<rect x="252" y="841" width="279.16" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">977.42</text>
+<text x="784" y="856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,057.38</text>
+<text x="808" y="856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 871H920" stroke="#e8ebee"/>
+<text x="20" y="896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-cell-size-5</text>
+<rect x="252" y="881" width="289.47" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">952.96</text>
+<text x="784" y="896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">994.21</text>
+<text x="808" y="896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 911H920" stroke="#e8ebee"/>
+<text x="20" y="936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-hanoi-opt</text>
+<rect x="252" y="921" width="198.54" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2,874.54</text>
+<text x="784" y="936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,372.50</text>
+<text x="808" y="936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 951H920" stroke="#e8ebee"/>
+<text x="20" y="976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-hello</text>
+<rect x="252" y="961" width="299.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">935.33</text>
+<text x="784" y="976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">943.67</text>
+<text x="808" y="976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 991H920" stroke="#e8ebee"/>
+<text x="20" y="1016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-hello-short</text>
+<rect x="252" y="1001" width="298.73" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">932.17</text>
+<text x="784" y="1016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">942.38</text>
+<text x="808" y="1016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 1031H920" stroke="#e8ebee"/>
+<text x="20" y="1056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-order</text>
+<rect x="252" y="1041" width="280.56" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">976.21</text>
+<text x="784" y="1056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,050.79</text>
+<text x="808" y="1056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1071H920" stroke="#e8ebee"/>
+<text x="20" y="1096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-packbits</text>
+<rect x="252" y="1081" width="293.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">924.25</text>
+<text x="784" y="1096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">951.58</text>
+<text x="808" y="1096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1111H920" stroke="#e8ebee"/>
+<text x="20" y="1136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-password-vault</text>
+<rect x="252" y="1121" width="279.10" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">972.38</text>
+<text x="784" y="1136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,052.17</text>
+<text x="808" y="1136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1151H920" stroke="#e8ebee"/>
+<text x="20" y="1176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-power</text>
+<rect x="252" y="1161" width="294.20" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">923.50</text>
+<text x="784" y="1176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">948.00</text>
+<text x="808" y="1176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1191H920" stroke="#e8ebee"/>
+<text x="20" y="1216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-prttab</text>
+<rect x="252" y="1201" width="283.26" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">943.96</text>
+<text x="784" y="1216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,006.42</text>
+<text x="808" y="1216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 1231H920" stroke="#e8ebee"/>
+<text x="20" y="1256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-quine-540</text>
+<rect x="252" y="1241" width="281.45" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">970.58</text>
+<text x="784" y="1256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,041.46</text>
+<text x="808" y="1256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 1271H920" stroke="#e8ebee"/>
+<text x="20" y="1296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-squares</text>
+<rect x="252" y="1281" width="297.31" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,115.12</text>
+<text x="784" y="1296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,132.71</text>
+<text x="808" y="1296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1311H920" stroke="#e8ebee"/>
+<text x="20" y="1336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">frerich-bottles-101</text>
+<rect x="252" y="1321" width="257.51" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,002.29</text>
+<text x="784" y="1336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,175.46</text>
+<text x="808" y="1336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfit</text>
+<path d="M20 1351H920" stroke="#e8ebee"/>
+<text x="20" y="1376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">frerich-hello</text>
+<rect x="252" y="1361" width="293.91" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">926.96</text>
+<text x="784" y="1376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">952.46</text>
+<text x="808" y="1376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 1391H920" stroke="#e8ebee"/>
+<text x="20" y="1416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">lukad-loops</text>
+<rect x="252" y="1401" width="296.73" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,025.54</text>
+<text x="784" y="1416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,043.75</text>
+<text x="808" y="1416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1431H920" stroke="#e8ebee"/>
+<text x="20" y="1456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">lukad-mulrun</text>
+<rect x="252" y="1441" width="302.00" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1453" width="299.97" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,059.00</text>
+<text x="784" y="1456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,051.88</text>
+<text x="808" y="1456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1471H920" stroke="#e8ebee"/>
+<text x="20" y="1496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">lukad-scan</text>
+<rect x="252" y="1481" width="240.70" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,056.29</text>
+<text x="784" y="1496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,325.29</text>
+<text x="808" y="1496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 1511H920" stroke="#e8ebee"/>
+<text x="20" y="1536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">lukad-writes</text>
+<rect x="252" y="1521" width="252.21" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,757.75</text>
+<text x="784" y="1536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,499.62</text>
+<text x="808" y="1536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfit</text>
+<path d="M20 1551H920" stroke="#e8ebee"/>
+<text x="20" y="1576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">lukad-writes_nl</text>
+<rect x="252" y="1561" width="252.47" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,745.62</text>
+<text x="784" y="1576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,480.46</text>
+<text x="808" y="1576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfit</text>
+<path d="M20 1591H920" stroke="#e8ebee"/>
+<text x="20" y="1616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">pablojorge-bizzfuzz</text>
+<rect x="252" y="1601" width="287.77" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">961.12</text>
+<text x="784" y="1616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,008.67</text>
+<text x="808" y="1616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 1631H920" stroke="#e8ebee"/>
+<text x="20" y="1656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">pablojorge-test</text>
+<rect x="252" y="1641" width="301.32" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">920.83</text>
+<text x="784" y="1656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">922.92</text>
+<text x="808" y="1656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 1671H920" stroke="#e8ebee"/>
+<text x="20" y="1696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Beer</text>
+<rect x="252" y="1681" width="276.21" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,123.88</text>
+<text x="784" y="1696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,228.83</text>
+<text x="808" y="1696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 1711H920" stroke="#e8ebee"/>
+<text x="20" y="1736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Bench</text>
+<rect x="252" y="1721" width="302.00" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1733" width="301.35" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">986.17</text>
+<text x="784" y="1736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">984.04</text>
+<text x="808" y="1736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 1751H920" stroke="#e8ebee"/>
+<text x="20" y="1776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-BusyBeaver</text>
+<rect x="252" y="1761" width="50.14" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,030.17</text>
+<text x="784" y="1776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">18,251.71</text>
+<text x="808" y="1776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 1791H920" stroke="#e8ebee"/>
+<text x="20" y="1816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Cellsize</text>
+<rect x="252" y="1801" width="289.16" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">964.42</text>
+<text x="784" y="1816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,007.25</text>
+<text x="808" y="1816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1831H920" stroke="#e8ebee"/>
+<text x="20" y="1856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Cellsize2</text>
+<rect x="252" y="1841" width="285.23" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">964.79</text>
+<text x="784" y="1856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,021.50</text>
+<text x="808" y="1856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1871H920" stroke="#e8ebee"/>
+<text x="20" y="1896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Cellsize3</text>
+<rect x="252" y="1881" width="289.54" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">945.96</text>
+<text x="784" y="1896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">986.67</text>
+<text x="808" y="1896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1911H920" stroke="#e8ebee"/>
+<text x="20" y="1936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Cellsize4</text>
+<rect x="252" y="1921" width="279.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">969.38</text>
+<text x="784" y="1936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,049.12</text>
+<text x="808" y="1936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1951H920" stroke="#e8ebee"/>
+<text x="20" y="1976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Cellsize5</text>
+<rect x="252" y="1961" width="289.42" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">941.96</text>
+<text x="784" y="1976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">982.92</text>
+<text x="808" y="1976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 1991H920" stroke="#e8ebee"/>
+<text x="20" y="2016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Endtest</text>
+<rect x="252" y="2001" width="257.65" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">933.88</text>
+<text x="784" y="2016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,094.62</text>
+<text x="808" y="2016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rbf</text>
+<path d="M20 2031H920" stroke="#e8ebee"/>
+<text x="20" y="2056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Euler1</text>
+<rect x="252" y="2041" width="285.85" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">958.00</text>
+<text x="784" y="2056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,012.12</text>
+<text x="808" y="2056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2071H920" stroke="#e8ebee"/>
+<text x="20" y="2096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Euler1-orig</text>
+<rect x="252" y="2081" width="290.23" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">939.04</text>
+<text x="784" y="2096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">977.12</text>
+<text x="808" y="2096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2111H920" stroke="#e8ebee"/>
+<text x="20" y="2136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Euler5</text>
+<rect x="252" y="2121" width="291.22" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,004.79</text>
+<text x="784" y="2136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,042.00</text>
+<text x="808" y="2136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2151H920" stroke="#e8ebee"/>
+<text x="20" y="2176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Euler5-orig</text>
+<rect x="252" y="2161" width="300.21" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,005.62</text>
+<text x="784" y="2176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,011.62</text>
+<text x="808" y="2176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2191H920" stroke="#e8ebee"/>
+<text x="20" y="2216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Golden</text>
+<rect x="252" y="2201" width="158.96" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,820.00</text>
+<text x="784" y="2216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">7,257.38</text>
+<text x="808" y="2216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2231H920" stroke="#e8ebee"/>
+<text x="20" y="2256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Hello</text>
+<rect x="252" y="2241" width="296.97" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">939.08</text>
+<text x="784" y="2256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">955.00</text>
+<text x="808" y="2256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 2271H920" stroke="#e8ebee"/>
+<text x="20" y="2296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Hello2</text>
+<rect x="252" y="2281" width="297.96" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">939.29</text>
+<text x="784" y="2296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">952.04</text>
+<text x="808" y="2296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 2311H920" stroke="#e8ebee"/>
+<text x="20" y="2336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Kiloseconds</text>
+<rect x="252" y="2321" width="285.65" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">946.58</text>
+<text x="784" y="2336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,000.75</text>
+<text x="808" y="2336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2351H920" stroke="#e8ebee"/>
+<text x="20" y="2376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-LostKng</text>
+<rect x="252" y="2361" width="272.11" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">6,287.79</text>
+<text x="784" y="2376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">6,978.58</text>
+<text x="808" y="2376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2391H920" stroke="#e8ebee"/>
+<text x="20" y="2416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-OptimTease</text>
+<rect x="252" y="2401" width="217.10" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,855.96</text>
+<text x="784" y="2416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,581.71</text>
+<text x="808" y="2416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2431H920" stroke="#e8ebee"/>
+<text x="20" y="2456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-PIdigits</text>
+<rect x="252" y="2441" width="100.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,545.04</text>
+<text x="784" y="2456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,636.38</text>
+<text x="808" y="2456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2471H920" stroke="#e8ebee"/>
+<text x="20" y="2496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-PIdigits-orig</text>
+<rect x="252" y="2481" width="286.83" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">965.54</text>
+<text x="784" y="2496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,016.62</text>
+<text x="808" y="2496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2511H920" stroke="#e8ebee"/>
+<text x="20" y="2536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Precalc</text>
+<rect x="252" y="2521" width="290.50" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">947.46</text>
+<text x="784" y="2536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">984.96</text>
+<text x="808" y="2536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2551H920" stroke="#e8ebee"/>
+<text x="20" y="2576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-PrecalcBreak</text>
+<rect x="252" y="2561" width="289.69" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">947.50</text>
+<text x="784" y="2576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">987.75</text>
+<text x="808" y="2576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2591H920" stroke="#e8ebee"/>
+<text x="20" y="2616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Prime2</text>
+<rect x="252" y="2601" width="271.60" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">997.96</text>
+<text x="784" y="2616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,109.67</text>
+<text x="808" y="2616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2631H920" stroke="#e8ebee"/>
+<text x="20" y="2656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Prttab</text>
+<rect x="252" y="2641" width="286.93" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">954.42</text>
+<text x="784" y="2656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,004.54</text>
+<text x="808" y="2656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 2671H920" stroke="#e8ebee"/>
+<text x="20" y="2696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Skiploop</text>
+<rect x="252" y="2681" width="276.89" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,013.33</text>
+<text x="784" y="2696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,105.21</text>
+<text x="808" y="2696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2711H920" stroke="#e8ebee"/>
+<text x="20" y="2736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Sorry-needs-16</text>
+<rect x="252" y="2721" width="293.84" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2733" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">940.88</text>
+<text x="784" y="2736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">967.00</text>
+<text x="808" y="2736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 2751H920" stroke="#e8ebee"/>
+<text x="20" y="2776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Sorry-needs-32</text>
+<rect x="252" y="2761" width="295.45" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">945.50</text>
+<text x="784" y="2776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">966.46</text>
+<text x="808" y="2776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 2791H920" stroke="#e8ebee"/>
+<text x="20" y="2816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Tribit</text>
+<rect x="252" y="2801" width="292.14" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">932.46</text>
+<text x="784" y="2816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">963.92</text>
+<text x="808" y="2816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 2831H920" stroke="#e8ebee"/>
+<text x="20" y="2856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-al-count-0</text>
+<rect x="252" y="2841" width="300.56" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">929.17</text>
+<text x="784" y="2856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">933.62</text>
+<text x="808" y="2856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 2871H920" stroke="#e8ebee"/>
+<text x="20" y="2896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-bitwidth</text>
+<rect x="252" y="2881" width="283.94" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">975.33</text>
+<text x="784" y="2896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,037.38</text>
+<text x="808" y="2896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 2911H920" stroke="#e8ebee"/>
+<text x="20" y="2936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cell-max</text>
+<rect x="252" y="2921" width="294.56" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">960.17</text>
+<text x="784" y="2936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">984.42</text>
+<text x="808" y="2936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 2951H920" stroke="#e8ebee"/>
+<text x="20" y="2976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cell-type</text>
+<rect x="252" y="2961" width="293.75" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="2973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="2976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">943.79</text>
+<text x="784" y="2976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">970.29</text>
+<text x="808" y="2976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 2991H920" stroke="#e8ebee"/>
+<text x="20" y="3016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cells100k</text>
+<rect x="252" y="3001" width="269.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,077.50</text>
+<text x="784" y="3016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,206.79</text>
+<text x="808" y="3016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 3031H920" stroke="#e8ebee"/>
+<text x="20" y="3056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cells30k</text>
+<rect x="252" y="3041" width="298.46" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">998.25</text>
+<text x="784" y="3056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,010.08</text>
+<text x="808" y="3056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 3071H920" stroke="#e8ebee"/>
+<text x="20" y="3096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-chess</text>
+<rect x="252" y="3081" width="274.81" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">976.83</text>
+<text x="784" y="3096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,073.50</text>
+<text x="808" y="3096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3111H920" stroke="#e8ebee"/>
+<text x="20" y="3136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cristofd-30000</text>
+<rect x="252" y="3121" width="302.00" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3133" width="296.85" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,041.62</text>
+<text x="784" y="3136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,023.88</text>
+<text x="808" y="3136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3151H920" stroke="#e8ebee"/>
+<text x="20" y="3176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cristofd-endtest</text>
+<rect x="252" y="3161" width="275.47" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">932.75</text>
+<text x="784" y="3176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,022.58</text>
+<text x="808" y="3176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 3191H920" stroke="#e8ebee"/>
+<text x="20" y="3216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-cristofd-misctest</text>
+<rect x="252" y="3201" width="298.86" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">940.88</text>
+<text x="784" y="3216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">950.75</text>
+<text x="808" y="3216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3231H920" stroke="#e8ebee"/>
+<text x="20" y="3256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-div10</text>
+<rect x="252" y="3241" width="295.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">928.58</text>
+<text x="784" y="3256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">949.54</text>
+<text x="808" y="3256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3271H920" stroke="#e8ebee"/>
+<text x="20" y="3296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-fibint</text>
+<rect x="252" y="3281" width="268.45" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,342.21</text>
+<text x="784" y="3296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,509.96</text>
+<text x="808" y="3296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3311H920" stroke="#e8ebee"/>
+<text x="20" y="3336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-hellbox-103</text>
+<rect x="252" y="3321" width="294.54" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">942.83</text>
+<text x="784" y="3336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">966.71</text>
+<text x="808" y="3336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3351H920" stroke="#e8ebee"/>
+<text x="20" y="3376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-hello_</text>
+<rect x="252" y="3361" width="298.73" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">937.42</text>
+<text x="784" y="3376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">947.67</text>
+<text x="808" y="3376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3391H920" stroke="#e8ebee"/>
+<text x="20" y="3416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-md5.gw</text>
+<rect x="252" y="3401" width="293.42" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">936.67</text>
+<text x="784" y="3416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">964.04</text>
+<text x="808" y="3416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3431H920" stroke="#e8ebee"/>
+<text x="20" y="3456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-md5.hw</text>
+<rect x="252" y="3441" width="294.87" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">924.04</text>
+<text x="784" y="3456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">946.38</text>
+<text x="808" y="3456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3471H920" stroke="#e8ebee"/>
+<text x="20" y="3496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-mul10</text>
+<rect x="252" y="3481" width="297.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">921.25</text>
+<text x="784" y="3496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">936.62</text>
+<text x="808" y="3496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3511H920" stroke="#e8ebee"/>
+<text x="20" y="3536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-numwarp</text>
+<rect x="252" y="3521" width="286.81" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">988.04</text>
+<text x="784" y="3536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,040.38</text>
+<text x="808" y="3536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3551H920" stroke="#e8ebee"/>
+<text x="20" y="3576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-oobrain</text>
+<rect x="252" y="3561" width="264.13" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,084.50</text>
+<text x="784" y="3576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,240.00</text>
+<text x="808" y="3576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3591H920" stroke="#e8ebee"/>
+<text x="20" y="3616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-squaresums</text>
+<rect x="252" y="3601" width="299.67" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">995.42</text>
+<text x="784" y="3616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,003.17</text>
+<text x="808" y="3616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 3631H920" stroke="#e8ebee"/>
+<text x="20" y="3656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-too-slow</text>
+<rect x="252" y="3641" width="289.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">939.29</text>
+<text x="784" y="3656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">981.42</text>
+<text x="808" y="3656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3671H920" stroke="#e8ebee"/>
+<text x="20" y="3696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-txtbf</text>
+<rect x="252" y="3681" width="146.43" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2,052.71</text>
+<text x="784" y="3696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">4,233.67</text>
+<text x="808" y="3696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 3711H920" stroke="#e8ebee"/>
+<text x="20" y="3736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-utm</text>
+<rect x="252" y="3721" width="213.99" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3733" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2,353.12</text>
+<text x="784" y="3736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,320.88</text>
+<text x="808" y="3736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3751H920" stroke="#e8ebee"/>
+<text x="20" y="3776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-varia</text>
+<rect x="252" y="3761" width="298.59" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">927.08</text>
+<text x="784" y="3776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">937.67</text>
+<text x="808" y="3776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3791H920" stroke="#e8ebee"/>
+<text x="20" y="3816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-196</text>
+<rect x="252" y="3801" width="293.31" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,029.46</text>
+<text x="784" y="3816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,059.96</text>
+<text x="808" y="3816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3831H920" stroke="#e8ebee"/>
+<text x="20" y="3856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-196-commented</text>
+<rect x="252" y="3841" width="292.82" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,031.08</text>
+<text x="784" y="3856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,063.42</text>
+<text x="808" y="3856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3871H920" stroke="#e8ebee"/>
+<text x="20" y="3896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-2d_table</text>
+<rect x="252" y="3881" width="290.43" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">937.00</text>
+<text x="784" y="3896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">974.33</text>
+<text x="808" y="3896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 3911H920" stroke="#e8ebee"/>
+<text x="20" y="3936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-666</text>
+<rect x="252" y="3921" width="300.31" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">932.04</text>
+<text x="784" y="3936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">937.29</text>
+<text x="808" y="3936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 3951H920" stroke="#e8ebee"/>
+<text x="20" y="3976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-99botles</text>
+<rect x="252" y="3961" width="278.92" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="3973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="3976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,186.33</text>
+<text x="784" y="3976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,284.50</text>
+<text x="808" y="3976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 3991H920" stroke="#e8ebee"/>
+<text x="20" y="4016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-BFI</text>
+<rect x="252" y="4001" width="226.24" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,520.54</text>
+<text x="784" y="4016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,029.75</text>
+<text x="808" y="4016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 4031H920" stroke="#e8ebee"/>
+<text x="20" y="4056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-HELLOUM</text>
+<rect x="252" y="4041" width="299.61" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">940.17</text>
+<text x="784" y="4056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">947.67</text>
+<text x="808" y="4056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4071H920" stroke="#e8ebee"/>
+<text x="20" y="4096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-PI16</text>
+<rect x="252" y="4081" width="197.27" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,384.12</text>
+<text x="784" y="4096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,118.96</text>
+<text x="808" y="4096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4111H920" stroke="#e8ebee"/>
+<text x="20" y="4136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-QUINEBF1</text>
+<rect x="252" y="4121" width="288.72" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">950.50</text>
+<text x="784" y="4136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">994.21</text>
+<text x="808" y="4136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4151H920" stroke="#e8ebee"/>
+<text x="20" y="4176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-QUINEBF2</text>
+<rect x="252" y="4161" width="278.27" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">976.71</text>
+<text x="784" y="4176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,060.00</text>
+<text x="808" y="4176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4191H920" stroke="#e8ebee"/>
+<text x="20" y="4216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-QUINEBF3</text>
+<rect x="252" y="4201" width="254.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">983.21</text>
+<text x="784" y="4216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,166.08</text>
+<text x="808" y="4216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rbf</text>
+<path d="M20 4231H920" stroke="#e8ebee"/>
+<text x="20" y="4256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-beer</text>
+<rect x="252" y="4241" width="275.22" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,111.00</text>
+<text x="784" y="4256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,219.12</text>
+<text x="808" y="4256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4271H920" stroke="#e8ebee"/>
+<text x="20" y="4296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-bockbeer</text>
+<rect x="252" y="4281" width="261.76" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,021.08</text>
+<text x="784" y="4296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,178.04</text>
+<text x="808" y="4296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4311H920" stroke="#e8ebee"/>
+<text x="20" y="4336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-cat</text>
+<rect x="252" y="4321" width="152.28" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,515.12</text>
+<text x="784" y="4336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,004.88</text>
+<text x="808" y="4336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 4351H920" stroke="#e8ebee"/>
+<text x="20" y="4376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-cat2</text>
+<rect x="252" y="4361" width="162.98" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,434.38</text>
+<text x="784" y="4376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,657.92</text>
+<text x="808" y="4376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rbf</text>
+<path d="M20 4391H920" stroke="#e8ebee"/>
+<text x="20" y="4416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-char</text>
+<rect x="252" y="4401" width="297.55" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">927.21</text>
+<text x="784" y="4416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">941.08</text>
+<text x="808" y="4416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4431H920" stroke="#e8ebee"/>
+<text x="20" y="4456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-css-brainfuck</text>
+<rect x="252" y="4441" width="273.53" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">983.50</text>
+<text x="784" y="4456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,085.88</text>
+<text x="808" y="4456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 4471H920" stroke="#e8ebee"/>
+<text x="20" y="4496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-fibo7</text>
+<rect x="252" y="4481" width="294.30" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">926.29</text>
+<text x="784" y="4496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">950.54</text>
+<text x="808" y="4496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4511H920" stroke="#e8ebee"/>
+<text x="20" y="4536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-gameoflife</text>
+<rect x="252" y="4521" width="61.32" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">9,056.29</text>
+<text x="784" y="4536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">44,604.04</text>
+<text x="808" y="4536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 4551H920" stroke="#e8ebee"/>
+<text x="20" y="4576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-hanoi</text>
+<rect x="252" y="4561" width="148.58" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,046.04</text>
+<text x="784" y="4576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">6,191.33</text>
+<text x="808" y="4576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">brainforked</text>
+<path d="M20 4591H920" stroke="#e8ebee"/>
+<text x="20" y="4616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-hello2</text>
+<rect x="252" y="4601" width="297.58" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">928.29</text>
+<text x="784" y="4616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">942.08</text>
+<text x="808" y="4616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4631H920" stroke="#e8ebee"/>
+<text x="20" y="4656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-hello3</text>
+<rect x="252" y="4641" width="298.63" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">927.54</text>
+<text x="784" y="4656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">938.00</text>
+<text x="808" y="4656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4671H920" stroke="#e8ebee"/>
+<text x="20" y="4696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-hello_world</text>
+<rect x="252" y="4681" width="298.90" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">926.75</text>
+<text x="784" y="4696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">936.38</text>
+<text x="808" y="4696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4711H920" stroke="#e8ebee"/>
+<text x="20" y="4736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-hellom</text>
+<rect x="252" y="4721" width="298.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4733" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">924.46</text>
+<text x="784" y="4736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">934.88</text>
+<text x="808" y="4736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4751H920" stroke="#e8ebee"/>
+<text x="20" y="4776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-jb-quine</text>
+<rect x="252" y="4761" width="238.31" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,256.17</text>
+<text x="784" y="4776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,591.92</text>
+<text x="808" y="4776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4791H920" stroke="#e8ebee"/>
+<text x="20" y="4816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-mul</text>
+<rect x="252" y="4801" width="299.32" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">924.71</text>
+<text x="784" y="4816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">933.00</text>
+<text x="808" y="4816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 4831H920" stroke="#e8ebee"/>
+<text x="20" y="4856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-numwarp</text>
+<rect x="252" y="4841" width="290.56" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">964.54</text>
+<text x="784" y="4856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,002.50</text>
+<text x="808" y="4856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 4871H920" stroke="#e8ebee"/>
+<text x="20" y="4896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-oobrain</text>
+<rect x="252" y="4881" width="261.72" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,083.54</text>
+<text x="784" y="4896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,250.29</text>
+<text x="808" y="4896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+<path d="M20 4911H920" stroke="#e8ebee"/>
+<text x="20" y="4936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-quine-bock</text>
+<rect x="252" y="4921" width="175.14" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,931.79</text>
+<text x="784" y="4936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,331.08</text>
+<text x="808" y="4936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4951H920" stroke="#e8ebee"/>
+<text x="20" y="4976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-quine410</text>
+<rect x="252" y="4961" width="285.69" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="4973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="4976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">979.58</text>
+<text x="784" y="4976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,035.50</text>
+<text x="808" y="4976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 4991H920" stroke="#e8ebee"/>
+<text x="20" y="5016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-quine414</text>
+<rect x="252" y="5001" width="284.12" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">978.08</text>
+<text x="784" y="5016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,039.62</text>
+<text x="808" y="5016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 5031H920" stroke="#e8ebee"/>
+<text x="20" y="5056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-quine505</text>
+<rect x="252" y="5041" width="288.15" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">968.62</text>
+<text x="784" y="5056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,015.17</text>
+<text x="808" y="5056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 5071H920" stroke="#e8ebee"/>
+<text x="20" y="5096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-quinebf</text>
+<rect x="252" y="5081" width="290.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">955.46</text>
+<text x="784" y="5096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">993.88</text>
+<text x="808" y="5096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 5111H920" stroke="#e8ebee"/>
+<text x="20" y="5136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-rev</text>
+<rect x="252" y="5121" width="160.91" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,601.79</text>
+<text x="784" y="5136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,006.33</text>
+<text x="808" y="5136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf2run</text>
+<path d="M20 5151H920" stroke="#e8ebee"/>
+<text x="20" y="5176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-ryan-beer</text>
+<rect x="252" y="5161" width="265.05" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,012.71</text>
+<text x="784" y="5176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,153.88</text>
+<text x="808" y="5176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 5191H920" stroke="#e8ebee"/>
+<text x="20" y="5216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-ryanquine</text>
+<rect x="252" y="5201" width="158.70" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,189.50</text>
+<text x="784" y="5216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,263.54</text>
+<text x="808" y="5216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rbf</text>
+<path d="M20 5231H920" stroke="#e8ebee"/>
+<text x="20" y="5256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-selfportrait</text>
+<rect x="252" y="5241" width="153.63" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3,028.96</text>
+<text x="784" y="5256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">5,954.25</text>
+<text x="808" y="5256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 5271H920" stroke="#e8ebee"/>
+<text x="20" y="5296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-triangle</text>
+<rect x="252" y="5281" width="287.58" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">965.29</text>
+<text x="784" y="5296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,013.71</text>
+<text x="808" y="5296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bffsree</text>
+<path d="M20 5311H920" stroke="#e8ebee"/>
+<text x="20" y="5336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-varia</text>
+<rect x="252" y="5321" width="297.48" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">929.00</text>
+<text x="784" y="5336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">943.12</text>
+<text x="808" y="5336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfi</text>
+<path d="M20 5351H920" stroke="#e8ebee"/>
+<text x="20" y="5376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-yapi</text>
+<rect x="252" y="5361" width="245.10" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="5373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="5376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1,096.12</text>
+<text x="784" y="5376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,350.58</text>
+<text x="808" y="5376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bf-cpp</text>
+</svg>

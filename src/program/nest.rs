@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use super::{Action, LOCAL_CELLS, Program, Step};
+use super::{Action, Division, LOCAL_CELLS, Program, Step};
 
 /// The most items a nest can hold.
 pub(crate) const ITEMS: usize = 14;
@@ -67,6 +67,15 @@ pub(crate) enum Kind {
     /// `Seek` along the same way as in the round before. All but the last
     /// `plus` cells of that way are the same.
     Resume,
+    /// Print `to`. This and the next one are only in the items of a loop that's
+    /// too much for one routine.
+    Output,
+    /// Read `to`.
+    Input,
+    /// All of a loop that divides. Only the JIT has a use for this and the next one.
+    Divide,
+    /// All of a loop whose rounds take one of a few paths.
+    Paths,
 }
 
 /// How many bits of a shape each kind takes.
@@ -74,7 +83,7 @@ const KIND_BITS: usize = 5;
 
 impl Kind {
     /// Whether it changes a cell and leaves the pointer alone.
-    fn is_straight(self) -> bool {
+    pub fn is_straight(self) -> bool {
         matches!(self, Self::Add | Self::Set | Self::Mix | Self::Copy)
     }
 
@@ -163,11 +172,23 @@ pub(crate) struct Nest {
     /// Whether it has a loop somewhere that only the steps can run. They're
     /// likely to run what's around that loop too.
     pub leaves: bool,
+    /// Whether it's too much for one routine: [`Long`] says what it does.
+    pub long: bool,
+    /// What it divides, if it does that.
+    pub division: Option<Division>,
+}
+
+/// What a loop does, whatever its length, also with input and output.
+#[derive(Debug, Default)]
+pub(crate) struct Long {
+    pub items: Vec<(Kind, Item)>,
+    pub window: Window,
+    pub shift: i32,
 }
 
 /// A few values by cell, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Cells<V>(Vec<(i32, V)>);
+pub(crate) struct Cells<V>(pub Vec<(i32, V)>);
 
 impl<V> Default for Cells<V> {
     fn default() -> Self {
@@ -180,18 +201,18 @@ impl<V> Cells<V> {
         self.0.binary_search_by_key(&at, |&(cell, _)| cell)
     }
 
-    fn get(&self, at: i32) -> Option<&V> {
+    pub fn get(&self, at: i32) -> Option<&V> {
         self.find(at).ok().map(|i| &self.0[i].1)
     }
 
-    fn insert(&mut self, at: i32, value: V) {
+    pub fn insert(&mut self, at: i32, value: V) {
         match self.find(at) {
             Ok(i) => self.0[i].1 = value,
             Err(i) => self.0.insert(i, (at, value)),
         }
     }
 
-    fn remove(&mut self, at: i32) {
+    pub fn remove(&mut self, at: i32) {
         if let Ok(i) = self.find(at) {
             self.0.remove(i);
         }
@@ -231,28 +252,28 @@ impl Starts {
 
 /// The value of a cell in terms of the values when the stretch began.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Value {
-    plus: u32,
+pub(crate) struct Value {
+    pub plus: u32,
     /// Cells and how many times each. Never 0 times.
-    terms: Cells<u32>,
+    pub terms: Cells<u32>,
 }
 
 impl Value {
-    fn cell(at: i32) -> Self {
+    pub fn cell(at: i32) -> Self {
         Self {
             plus: 0,
             terms: Cells(vec![(at, 1)]),
         }
     }
 
-    fn constant(plus: u32) -> Self {
+    pub fn constant(plus: u32) -> Self {
         Self {
             plus,
             terms: Cells::default(),
         }
     }
 
-    fn add(&mut self, other: &Self, times: u32) {
+    pub fn add(&mut self, other: &Self, times: u32) {
         self.plus = self.plus.wrapping_add(other.plus.wrapping_mul(times));
         for &(at, n) in &other.terms.0 {
             let more = n.wrapping_mul(times);
@@ -291,6 +312,8 @@ struct Builder {
     depth: usize,
     /// How many items are too many.
     limit: usize,
+    /// Whether there can be input and output.
+    io: bool,
 }
 
 impl Builder {
@@ -308,6 +331,7 @@ impl Builder {
             step: step as u32,
             base,
             limit,
+            io: self.io,
             ..Self::default()
         };
     }
@@ -436,7 +460,7 @@ impl Builder {
                     self.known.0.clear();
                 }
             }
-            let by = program.steps[i].by;
+            let Step { by, action } = *program.original(i)?;
             at = at
                 .checked_add(by)
                 .filter(|at| at.unsigned_abs() < 1 << 28)?;
@@ -447,10 +471,19 @@ impl Builder {
                 index: index as u32,
                 ..Item::default()
             };
-            match program.steps[i].action {
+            match action {
                 Action::Stay => {}
                 Action::Add(plus) | Action::AddClose { amount: plus, .. } => self.add(at, plus),
                 Action::Set(plus) => self.set(at, plus),
+                Action::Output if self.io => {
+                    self.flush();
+                    self.items.push(change(Kind::Output, at, 0, 0, 0));
+                }
+                Action::Input if self.io => {
+                    self.flush();
+                    self.items.push(change(Kind::Input, at, 0, 0, 0));
+                    self.known.remove(at);
+                }
                 Action::Transfer(_) | Action::Move { .. } | Action::Split { .. } => {
                     let t = program.transfer(i)?;
                     let cell = |distance: i32| at.checked_add(distance);
@@ -481,7 +514,7 @@ impl Builder {
                     i = t.end;
                 }
                 Action::Scan { .. } | Action::ReturnScan { .. } => {
-                    let (close, change) = match program.steps[i].action {
+                    let (close, change) = match action {
                         Action::Scan { end, change } => (end as usize, change),
                         Action::ReturnScan { turn, .. } => (turn as usize, 0),
                         _ => return None,
@@ -501,11 +534,16 @@ impl Builder {
                     at = 0;
                     i = close;
                 }
-                Action::Open(_) | Action::Hunt { .. } | Action::Nest(_) => {
+                Action::Open { .. }
+                | Action::Divide { .. }
+                | Action::Hunt { .. }
+                | Action::Nest(_) => {
                     let inner = by_start.get(i).map(|index| (index, &nests[index]));
-                    let close = match program.steps[i].action {
+                    let close = match action {
                         Action::Nest(index) => nests[index as usize].end,
-                        Action::Open(end) | Action::Hunt { end, .. } => end as usize,
+                        Action::Open { end, .. }
+                        | Action::Divide { end, .. }
+                        | Action::Hunt { end, .. } => end as usize,
                         _ => return None,
                     };
                     match inner {
@@ -601,7 +639,7 @@ fn change(kind: Kind, to: i32, from: i32, times: u32, plus: u32) -> (Kind, Item)
 
 /// Turns final values into changes that can run one after the other, or says
 /// that some of them need each other's old values.
-fn ordered(changed: &[(i32, Value)]) -> Option<Vec<(Kind, Item)>> {
+pub(crate) fn ordered(changed: &[(i32, Value)]) -> Option<Vec<(Kind, Item)>> {
     // For each cell: its changes, the cells it has to come before, and the
     // one it has to come after.
     let mut nodes = Vec::new();
@@ -890,27 +928,146 @@ fn fills(changes: &[(Kind, Item)]) -> bool {
     here.next().is_some_and(filled) && here.next().is_none()
 }
 
+/// A countdown can empty other cells on its first round. If nothing writes
+/// those cells again, only constant additions repeat. For example, adding
+/// 3 * y + 5 to z and clearing y, x times, adds 3 * y + 5 * x altogether.
+/// The opening bracket has already tested that x isn't zero.
+fn combine_rounds(items: &mut Vec<(Kind, Item)>) -> bool {
+    if items.len() > ITEMS || !items.iter().any(|(kind, _)| *kind == Kind::Mix) {
+        return false;
+    }
+    let cleared = |at| {
+        items
+            .iter()
+            .any(|&(kind, item)| kind == Kind::Set && item.to == at)
+    };
+    let mut decrements = 0;
+    for &(kind, item) in items.iter() {
+        match kind {
+            Kind::Add if item.to == 0 && item.plus == u32::MAX => decrements += 1,
+            Kind::Set if item.to != 0 && item.plus == 0 => {}
+            Kind::Add if item.to != 0 && !cleared(item.to) => {}
+            Kind::Mix if item.to != 0 && !cleared(item.to) && cleared(item.from) => {}
+            _ => return false,
+        }
+    }
+    if decrements != 1 {
+        return false;
+    }
+
+    let mut combined = Vec::with_capacity(items.len());
+    for &(kind, item) in items.iter() {
+        if item.to == 0 {
+            continue;
+        }
+        if kind == Kind::Set {
+            combined.push((kind, item));
+        } else {
+            if kind == Kind::Mix {
+                combined.push((kind, Item { plus: 0, ..item }));
+            }
+            if item.plus != 0 {
+                combined.push(change(Kind::Mix, item.to, 0, item.plus, 0));
+            }
+        }
+    }
+    if combined.len() >= ITEMS {
+        return false;
+    }
+    combined.push(change(Kind::Set, 0, 0, 0, 0));
+    *items = combined;
+    true
+}
+
 /// Finds the loops starting at these steps that can run as a nest, inner ones
-/// first.
+/// first. That can be all of them, even those that are too much for one routine.
 pub(super) fn find(
     program: &Program,
     nests: &mut Vec<Nest>,
     by_start: &mut Starts,
     steps: Range<usize>,
+    all: bool,
 ) {
     let mut b = Builder::default();
     for start in steps.rev() {
-        if let Action::Open(end) | Action::Hunt { end, .. } = program.steps[start].action
-            && let Some(mut nest) = Nest::of(&mut b, program, start, end as usize, nests, by_start)
+        let action = program.steps[start].action;
+        if let Action::Open { end, .. } | Action::Divide { end, .. } | Action::Hunt { end, .. } =
+            action
         {
+            let end = end as usize;
+            let mut nest = match Nest::of(&mut b, program, start, end, nests, by_start) {
+                Some(nest) => {
+                    by_start.set(start, nests.len());
+                    nest
+                }
+                None if all => Nest::long(start, end),
+                None => continue,
+            };
             nest.id = nests.len();
-            by_start.set(start, nests.len());
+            if let Action::Divide { division, .. } = action
+                && !nest.long
+            {
+                nest.division = Some(division);
+            }
             nests.push(nest);
         }
     }
 }
 
+impl Long {
+    /// Works out all of a loop once the loops in it have been found.
+    pub fn of(program: &Program, nest: &Nest) -> Option<Self> {
+        let steps = nest.start + 1..nest.end;
+        let mut by_start = Starts::new(steps.clone());
+        for step in steps.clone() {
+            if let Some(&Step { action, .. }) = program.original(step)
+                && let Action::Nest(index) = action
+            {
+                by_start.set(step, index as usize);
+            }
+        }
+        let mut b = Builder {
+            io: true,
+            ..Builder::default()
+        };
+        b.restart(nest.start + 1, None, usize::MAX);
+        let at = b.steps(program, steps, &program.nests, &by_start)?;
+        let shift = at.checked_add(program.steps[nest.end].by)?;
+        b.reach(shift);
+        b.flush();
+        b.close_window();
+        link(&mut b.items, &program.nests);
+        Some(Self {
+            items: b.items,
+            window: b.first,
+            shift,
+        })
+    }
+}
+
 impl Nest {
+    /// A loop that's too much for one routine.
+    fn long(start: usize, end: usize) -> Self {
+        Self {
+            start,
+            end,
+            items: [Item::default(); ITEMS],
+            kinds: [Kind::None; ITEMS + 1],
+            shape: 0,
+            window: Window::default(),
+            shift: 0,
+            once: false,
+            search: false,
+            depth: 1,
+            id: 0,
+            bounds: None,
+            repeats: true,
+            leaves: true,
+            long: true,
+            division: None,
+        }
+    }
+
     fn of(
         b: &mut Builder,
         program: &Program,
@@ -948,6 +1105,7 @@ impl Nest {
         } else {
             shift
         };
+        let combined = shift == 0 && combine_rounds(&mut b.items);
         if shift == 0 {
             join_ladder(&mut b.items, nests);
         }
@@ -963,7 +1121,7 @@ impl Nest {
             }
             _ => false,
         };
-        let once = shift == 0 && b.known.get(0) == Some(&0) && b.window_of.is_none();
+        let once = combined || (shift == 0 && b.known.get(0) == Some(&0) && b.window_of.is_none());
         let mut items = [Item::default(); ITEMS];
         let mut kinds = [Kind::None; ITEMS + 1];
         let mut shape = 0;
@@ -985,15 +1143,18 @@ impl Nest {
             depth: b.depth + 1,
             id: 0,
             bounds: b.base.filter(|base| base + shift == 0).map(|_| b.bounds),
-            repeats: match b.base {
-                None => true,
-                Some(base) => base + shift == 0 && !b.counts_down(nests),
-            },
+            repeats: !combined
+                && match b.base {
+                    None => true,
+                    Some(base) => base + shift == 0 && !b.counts_down(nests),
+                },
             leaves: b.items.iter().any(|&(kind, item)| match kind {
                 Kind::Leave => true,
                 Kind::Loop => nests[item.index as usize].leaves,
                 _ => false,
             }),
+            long: false,
+            division: None,
         })
     }
 
@@ -1016,6 +1177,19 @@ impl Nest {
         (long && ((right - left) as usize) < LOCAL_CELLS).then_some(left)
     }
 
+    /// Whether the pointer goes to cells that aren't known in advance, but each
+    /// round may still end where it began.
+    pub fn may_have_paths(&self) -> bool {
+        let wanders = |kind: Kind| {
+            kind.searches() || matches!(kind, Kind::SeekAdd | Kind::Loop | Kind::Leave)
+        };
+        (self.long || self.items().any(|(kind, _)| wanders(kind)))
+            && self.bounds.is_none()
+            && !self.search
+            && self.division.is_none()
+            && self.lap().is_none()
+    }
+
     /// Whether each round takes from its cell what the one before added to it.
     pub fn is_hunt(&self) -> bool {
         let [a, b, ..] = &self.items;
@@ -1028,12 +1202,71 @@ impl Nest {
             && a.plus.wrapping_add(b.plus) == 0
     }
 
+    /// How far each round of such a loop moves, and what it adds to its cell.
+    pub fn hunt(&self) -> Option<(i32, u32)> {
+        let [a, b, ..] = &self.items;
+        let plus = if a.to == 0 { a.plus } else { b.plus };
+        self.is_hunt().then_some((self.shift, plus))
+    }
+
     /// Whether the loop only searches and adds, so that its rounds may be all
     /// the same.
     pub fn retraces(&self) -> bool {
         let searches = self.items().filter(|(kind, _)| kind.searches()).count();
         let additions = self.items().filter(|&(kind, _)| kind == Kind::Add).count();
         searches > 1 && additions > 1 && searches + additions == self.items().count()
+    }
+
+    /// Whether all rounds do the same once one of them has ended where it began.
+    /// That's so if the loop only searches and adds, and never changes a cell
+    /// that one of its searches looks at.
+    pub fn lap(&self) -> Option<Lap> {
+        if !self.retraces() {
+            return None;
+        }
+        let searches = self.items().filter(|(kind, _)| kind.searches());
+        let searches: Vec<_> = searches.map(|(_, item)| (item.to, item.from)).collect();
+        // From where one search has ended to where another one has. The start of
+        // the round counts as the first of them, and comes after the last one.
+        let between = |from: usize, to: usize| {
+            let (mut distance, mut at) = (Distance::default(), from);
+            while at != to {
+                if let Some(&(to, by)) = searches.get(at) {
+                    distance.search(to, by);
+                    at += 1;
+                } else {
+                    distance.cells += self.shift;
+                    at = 0;
+                }
+            }
+            distance
+        };
+        let mut lap = Lap::default();
+        let mut ended = 0;
+        for (i, (kind, item)) in self.items().enumerate() {
+            if kind != Kind::Add {
+                ended += 1;
+                continue;
+            }
+            for (search, &(to, by)) in searches.iter().enumerate() {
+                let after = between(search + 1, ended).and(item.to);
+                let before = between(ended, search).and(to - item.to);
+                if !after.avoids(by) && !before.avoids(by) {
+                    return None;
+                }
+            }
+            let (before, after) = (
+                between(0, ended).and(item.to),
+                between(ended, 0).and(-item.to),
+            );
+            if before.is_zero() || after.is_zero() {
+                lap.own |= 1 << i;
+                lap.step = lap.step.wrapping_add(item.plus);
+            } else if !before.is_some() && !after.is_some() {
+                lap.maybe |= 1 << i;
+            }
+        }
+        (lap.step % 2 == 1).then_some(lap)
     }
 
     /// If the loop moves along the tape and leaves something in each cell that
@@ -1094,6 +1327,74 @@ impl Nest {
                 .items()
                 .all(|(kind, _)| matches!(kind, Kind::Add | Kind::Set | Kind::Mix | Kind::Copy))
     }
+}
+
+/// A loop whose rounds all do the same once one of them has ended where it began.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct Lap {
+    /// What each round adds to the loop's own cell. That's an odd number.
+    pub step: u32,
+    /// The items that do so, as bits, and those that only do so if a search has
+    /// ended at a certain cell.
+    pub own: u32,
+    pub maybe: u32,
+}
+
+/// How far apart two places are, if there may be searches between them: some
+/// cells, and any number of times what each of the searches moves at once.
+#[derive(Clone, Copy, Debug, Default)]
+struct Distance {
+    cells: i32,
+    /// Whether any search goes to the left, and to the right.
+    left: bool,
+    right: bool,
+    /// The largest number that divides how far each of them moves. 0 if there
+    /// are none.
+    stride: u32,
+}
+
+impl Distance {
+    fn and(self, cells: i32) -> Self {
+        Self {
+            cells: self.cells + cells,
+            ..self
+        }
+    }
+
+    fn search(&mut self, to: i32, by: i32) {
+        self.cells += to;
+        self.left |= by < 0;
+        self.right |= by > 0;
+        self.stride = divisor(self.stride, by.unsigned_abs());
+    }
+
+    fn is_zero(self) -> bool {
+        self.stride == 0 && self.cells == 0
+    }
+
+    /// Whether it surely isn't 0.
+    fn is_some(self) -> bool {
+        self.cells > 0 && !self.left
+            || self.cells < 0 && !self.right
+            || !self.cells.unsigned_abs().is_multiple_of(self.stride)
+    }
+
+    /// Whether a search that goes this way from the second place to somewhere
+    /// surely doesn't meet the first one.
+    fn avoids(self, by: i32) -> bool {
+        let leads = if by < 0 {
+            self.cells < 0 && !self.right
+        } else {
+            self.cells > 0 && !self.left
+        };
+        let stride = divisor(self.stride, by.unsigned_abs());
+        leads || !self.cells.unsigned_abs().is_multiple_of(stride)
+    }
+}
+
+/// The largest number that divides both.
+fn divisor(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { divisor(b, a % b) }
 }
 
 /// Steps between two brackets, or between input and output, that can run as one.
@@ -1203,6 +1504,21 @@ mod tests {
     }
 
     #[test]
+    fn a_countdown_uses_each_cleared_value_once_and_repeats_its_additions() {
+        let result = nest("[>+++++[->+++>++<<]<-]");
+        assert!(result.once && !result.repeats);
+        let changes: Vec<_> = result.items().collect();
+        assert!(changes.contains(&change(Kind::Mix, 2, 1, 3, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 2, 0, 15, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 3, 1, 2, 0)));
+        assert!(changes.contains(&change(Kind::Mix, 3, 0, 10, 0)));
+        assert!(changes.contains(&change(Kind::Set, 1, 0, 0, 0)));
+        assert!(changes.contains(&change(Kind::Set, 0, 0, 0, 0)));
+        // Feeding the source again would change later rounds.
+        assert!(!nest("[>+++++[->+++>++<<]+<-]").once);
+    }
+
+    #[test]
     fn digits_counted_level_by_level_make_a_ladder() {
         let nest = nest("[->+<[->+<[->+<[->+<[-[>]]]]]]");
         assert_eq!(nest.kinds[..2], [Kind::Rungs, Kind::Down]);
@@ -1220,6 +1536,30 @@ mod tests {
     }
 
     #[test]
+    fn rounds_are_only_the_same_if_no_search_looks_at_a_cell_that_changes() {
+        let lap = |source| nest(source).lap().map(|lap| (lap.step, lap.own, lap.maybe));
+        // Out along one row, and back along the same one or another.
+        assert_eq!(lap("[->>[>]>+<<[<]<]"), Some((u32::MAX, 0b0001, 0)));
+        assert_eq!(lap("[>>>>[>>>]>+<<<<[<<<]<+++]"), Some((3, 0b1000, 0)));
+        // If the search ends right away, the addition is to the loop's own cell.
+        assert_eq!(
+            lap("[>>[>>>]<<+<[<<<]>-]"),
+            Some((u32::MAX, 0b1000, 0b0010))
+        );
+        for source in [
+            // The next search goes one cell further, or less far.
+            "[->>[>]+<[<]<]",
+            "[->>[>]<-<[<]<]",
+            // It's never clear how often it goes around.
+            "[-->>[>]>+<<[<]<]",
+            // It does more than that.
+            "[->>[>]>[-]<<[<]<]",
+        ] {
+            assert_eq!(lap(source), None, "{source}");
+        }
+    }
+
+    #[test]
     fn a_way_back_is_only_known_while_its_cells_stay_as_they_were() {
         let kinds = |source| nest(source).kinds;
         for source in ["[-[>]+[<]]", "[->[>]>+<<[<]]"] {
@@ -1227,6 +1567,30 @@ mod tests {
         }
         for source in ["[-[>]<[-]>+[<]]", "[-[>][<]]", "[-[>]+[<<]]"] {
             assert!(!kinds(source).contains(&Kind::Return), "{source}");
+        }
+    }
+
+    /// Such a loop has no routine, so nothing would run it if this failed.
+    #[test]
+    fn a_loop_of_any_length_can_be_worked_out() {
+        for name in ["collatz", "dbfi", "isort", "rot13", "sierpinski", "wc"] {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/cristofani");
+            let source = std::fs::read(format!("{folder}/{name}.b")).unwrap();
+            let mut program = Program::parse(&source).unwrap();
+            let mut long = 0;
+            let mut step = 0;
+            while step < program.steps.len() {
+                if let Action::Open { end, .. } = program.steps[step].action {
+                    program.work_out_loop(step, end as usize, false);
+                    step = end as usize;
+                }
+                step += 1;
+            }
+            for nest in program.nests.iter().filter(|nest| nest.long) {
+                assert!(Long::of(&program, nest).is_some(), "{name}: {}", nest.start);
+                long += 1;
+            }
+            assert!(long > 0, "{name}");
         }
     }
 

@@ -39,6 +39,10 @@ generate | turbofuck -             # run a program that another command prints
 
 The file can have any name. A program reads what you type unless its input comes from a file or a pipe. Ctrl-D ends the input (Ctrl-Z on Windows). PowerShell has no `<`, so use `cmd /c "turbofuck program.bf < input.txt"` there.
 
+**Building from source** on little-endian 64-bit ARM enables the just-in-time compiler (JIT) on macOS and Linux. It translates frequently used loops into machine code in memory. It creates no extra files. Short programs can finish entirely in the interpreter. Other targets use the interpreter throughout.
+
+Run `turbofuck --no-jit program.bf` to turn compilation off for one run, or use `cargo build --release --locked --no-default-features` to leave the JIT out of the executable. The published 2.0.0 release predates these options.
+
 ## How programs run
 
 Brainfuck leaves some behavior open. These are turbofuck's choices and the options that change them:
@@ -69,13 +73,26 @@ The exit status is 0 when the program reaches its end, 1 when it can't be read o
 
 <!-- benchmark:begin -->
 
-Among 13 non-JIT interpreters, turbofuck [`ea5a853`](https://github.com/dsretenovic/turbofuck/commit/ea5a8533dca0a02129aea20b63417ac0fd7a4b64) was fastest on **15 of 15 standard programs**. The medians add up to **4.99 seconds**.
+**Benchmarks** · [`0abcb1a`](https://github.com/dsretenovic/turbofuck/commit/0abcb1ae76022be7e286fd7a68a8002aa3973179) · Apple M5 Pro · macOS 27.3.1 · arm64
 
-Apple M5 Pro · macOS 27.3.1 · arm64 · 2026-12-25 · 3 timed runs per program after one warm-up
+Each chart compares the standard programs with the fastest rival that produced the expected output on each one. Lower is faster. The two modes compete separately.
+
+**non-JIT** · Against 12 rival configurations, turbofuck had the lowest median on **15/15** standard, **36/36** heavy and **129/132** short programs. On 32 short programs the gap was within 2%, too close to call. [All non-JIT results](tests/benchmarks/NON-JIT.md)
+
+Standard programs · 2027-01-01 · 5 timed runs per program after one warm-up
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="tests/benchmarks/chart-dark.svg">
-  <img alt="Non-JIT median times for turbofuck ea5a853 and the fastest rival on each program. turbofuck led on 15 of 15." src="tests/benchmarks/chart-light.svg">
+  <img alt="non-JIT medians for 0abcb1a and the fastest matching rival on each standard program, in ms." src="tests/benchmarks/chart-light.svg">
+</picture>
+
+**JIT** · Against 20 rival configurations, turbofuck had the lowest median on **15/15** standard, **36/36** heavy and **130/132** short programs. On 22 short programs the gap was within 2%, too close to call. [All JIT results](tests/benchmarks/JIT.md)
+
+Standard programs · 2027-01-01 · 5 timed runs per program after one warm-up
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="tests/benchmarks/chart-jit-dark.svg">
+  <img alt="JIT medians for 0abcb1a and the fastest matching rival on each standard program, in ms." src="tests/benchmarks/chart-jit-light.svg">
 </picture>
 
 <!-- benchmark:end -->
@@ -86,7 +103,8 @@ Apple M5 Pro · macOS 27.3.1 · arm64 · 2026-12-25 · 3 timed runs per program 
 
 ```sh
 cargo run --release --locked -- program.bf
-cargo test
+cargo test --all-features --locked
+cargo test --no-default-features --locked
 python3 -B tests/benchmarks/test_run.py
 ```
 
