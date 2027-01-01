@@ -14,6 +14,8 @@ use crate::machine::Output;
 pub(super) struct Blocks<W: Write> {
     line: Vec<u8>,
     output: Writer<W>,
+    /// Once the program slows down, even a single byte has to reach the worker.
+    prompt: bool,
 }
 
 impl<W: Write + Send + 'static> Blocks<W> {
@@ -24,6 +26,7 @@ impl<W: Write + Send + 'static> Blocks<W> {
         Self {
             line: Vec::with_capacity(Self::LONGEST),
             output: Writer::new(output),
+            prompt: false,
         }
     }
 
@@ -34,7 +37,18 @@ impl<W: Write + Send + 'static> Blocks<W> {
     }
 }
 
-impl<W: Write + Send + 'static> Output for Blocks<W> {}
+impl<W: Write + Send + 'static> Output for Blocks<W> {
+    fn be_prompt(&mut self) -> io::Result<()> {
+        if !self.prompt {
+            // Empty the line and any buffering in stdout itself. From here
+            // on the next byte starts the worker if it isn't running yet.
+            self.flush()?;
+            self.output.left = 0;
+            self.prompt = true;
+        }
+        Ok(())
+    }
+}
 
 impl<W: Write + Send + 'static> Write for Blocks<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -42,6 +56,9 @@ impl<W: Write + Send + 'static> Write for Blocks<W> {
     }
 
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.prompt {
+            return self.output.write_all(bytes);
+        }
         for &byte in bytes {
             self.line.push(byte);
             if byte == b'\n' || self.line.len() >= Self::LONGEST {
@@ -199,6 +216,29 @@ mod tests {
         output.write_all(b"unfinished").unwrap();
         output.flush().unwrap();
         assert_eq!(next(), b"unfinished");
+    }
+
+    #[test]
+    fn partial_lines_reach_the_reader_before_and_after_the_program_slows_down() {
+        for lines in [0, Writer::<Pipe>::DIRECT + 1] {
+            let (sender, reader) = mpsc::channel();
+            let next = || reader.recv_timeout(Duration::from_secs(5)).unwrap();
+            // Standard output can have a buffer of its own on Windows.
+            let mut output = Blocks::new(BufWriter::new(Pipe(sender)));
+            for _ in 0..lines {
+                output.write_all(b"ready\n").unwrap();
+            }
+            output.flush().unwrap();
+            let prefix: Vec<_> = reader.try_iter().flatten().collect();
+            assert_eq!(prefix, b"ready\n".repeat(lines as usize));
+
+            output.write_all(b"first").unwrap();
+            output.be_prompt().unwrap();
+            assert_eq!(next(), b"first");
+            output.write_all(b"second").unwrap();
+            // No more writes or flushes while the program is computing.
+            assert_eq!(next(), b"second");
+        }
     }
 
     #[test]
