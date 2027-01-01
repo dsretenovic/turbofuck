@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 1570" role="img" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title>JIT  /  Heavy programs. Median wall time in ms. Lower is faster.</title>
+<rect width="940" height="1570" rx="10" fill="#ffffff"/>
+<text x="20" y="31" fill="#191919" font-size="20" font-weight="650" text-anchor="start">JIT  /  Heavy programs</text>
+<text x="920" y="31" fill="#595959" font-size="14" font-weight="400" text-anchor="end">turbofuck 0abcb1a   ·   Apple M5 Pro · macOS 27.3.1 · arm64</text>
+<text x="20" y="57" fill="#595959" font-size="14" font-weight="400" text-anchor="start">Median time in ms, lower is faster. Each pair has its own scale. Only matching output counts.</text>
+<text x="20" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Program</text>
+<rect x="252" y="85" width="12.00" height="12" rx="2" fill="#e15717"/>
+<text x="272" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">turbofuck</text>
+<rect x="388" y="85" width="12.00" height="12" rx="2" fill="#7b838d"/>
+<text x="408" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Fastest rival</text>
+<text x="672" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">turbofuck</text>
+<text x="784" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">Rival</text>
+<text x="808" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Interpreter</text>
+<path d="M20 111H920" stroke="#e8ebee"/>
+<text x="20" y="136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">3c1u-factor</text>
+<rect x="252" y="121" width="142.29" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">50.450</text>
+<text x="784" y="136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">107.073</text>
+<text x="808" y="136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 151H920" stroke="#e8ebee"/>
+<text x="20" y="176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-bsort</text>
+<rect x="252" y="161" width="21.52" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3.033</text>
+<text x="784" y="176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">42.568</text>
+<text x="808" y="176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 191H920" stroke="#e8ebee"/>
+<text x="20" y="216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-dbf2c</text>
+<rect x="252" y="201" width="87.78" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.373</text>
+<text x="784" y="216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">8.164</text>
+<text x="808" y="216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfzig</text>
+<path d="M20 231H920" stroke="#e8ebee"/>
+<text x="20" y="256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-dvorak</text>
+<rect x="252" y="241" width="100.08" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">7.297</text>
+<text x="784" y="256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">22.021</text>
+<text x="808" y="256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 271H920" stroke="#e8ebee"/>
+<text x="20" y="296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-e</text>
+<rect x="252" y="281" width="232.45" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">55.601</text>
+<text x="784" y="296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">72.237</text>
+<text x="808" y="296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">chenzhuoyu</text>
+<path d="M20 311H920" stroke="#e8ebee"/>
+<text x="20" y="336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-factorial</text>
+<rect x="252" y="321" width="117.76" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">14.555</text>
+<text x="784" y="336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">37.326</text>
+<text x="808" y="336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 351H920" stroke="#e8ebee"/>
+<text x="20" y="376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-factorial2</text>
+<rect x="252" y="361" width="100.22" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3.594</text>
+<text x="784" y="376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">10.830</text>
+<text x="808" y="376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 391H920" stroke="#e8ebee"/>
+<text x="20" y="416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-fib</text>
+<rect x="252" y="401" width="69.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">11.088</text>
+<text x="784" y="416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">48.082</text>
+<text x="808" y="416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 431H920" stroke="#e8ebee"/>
+<text x="20" y="456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-golden</text>
+<rect x="252" y="441" width="241.10" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">36.379</text>
+<text x="784" y="456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">45.568</text>
+<text x="808" y="456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">chenzhuoyu</text>
+<path d="M20 471H920" stroke="#e8ebee"/>
+<text x="20" y="496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-isort</text>
+<rect x="252" y="481" width="22.18" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1.917</text>
+<text x="784" y="496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">26.110</text>
+<text x="808" y="496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 511H920" stroke="#e8ebee"/>
+<text x="20" y="536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-linesort</text>
+<rect x="252" y="521" width="16.59" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">4.969</text>
+<text x="784" y="536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">90.435</text>
+<text x="808" y="536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 551H920" stroke="#e8ebee"/>
+<text x="20" y="576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-qsort</text>
+<rect x="252" y="561" width="20.72" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1.848</text>
+<text x="784" y="576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">26.940</text>
+<text x="808" y="576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 591H920" stroke="#e8ebee"/>
+<text x="20" y="616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-random</text>
+<rect x="252" y="601" width="253.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">8.614</text>
+<text x="784" y="616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">10.256</text>
+<text x="808" y="616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 631H920" stroke="#e8ebee"/>
+<text x="20" y="656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-rot13</text>
+<rect x="252" y="641" width="34.33" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.253</text>
+<text x="784" y="656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">19.822</text>
+<text x="808" y="656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 671H920" stroke="#e8ebee"/>
+<text x="20" y="696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-squares2</text>
+<rect x="252" y="681" width="46.03" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">14.985</text>
+<text x="784" y="696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">98.329</text>
+<text x="808" y="696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 711H920" stroke="#e8ebee"/>
+<text x="20" y="736" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-thuemorse</text>
+<rect x="252" y="721" width="243.98" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="733" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="736" fill="#191919" font-size="14" font-weight="700" text-anchor="end">10.615</text>
+<text x="784" y="736" fill="#191919" font-size="14" font-weight="400" text-anchor="end">13.140</text>
+<text x="808" y="736" fill="#595959" font-size="14" font-weight="400" text-anchor="start">bfzig</text>
+<path d="M20 751H920" stroke="#e8ebee"/>
+<text x="20" y="776" fill="#191919" font-size="14" font-weight="500" text-anchor="start">cristofani-wc</text>
+<rect x="252" y="761" width="95.67" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="773" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="776" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.634</text>
+<text x="784" y="776" fill="#191919" font-size="14" font-weight="400" text-anchor="end">8.316</text>
+<text x="808" y="776" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 791H920" stroke="#e8ebee"/>
+<text x="20" y="816" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-cgbfi</text>
+<rect x="252" y="801" width="186.08" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="813" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="816" fill="#191919" font-size="14" font-weight="700" text-anchor="end">36.625</text>
+<text x="784" y="816" fill="#191919" font-size="14" font-weight="400" text-anchor="end">59.441</text>
+<text x="808" y="816" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 831H920" stroke="#e8ebee"/>
+<text x="20" y="856" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-e</text>
+<rect x="252" y="841" width="235.46" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="853" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="856" fill="#191919" font-size="14" font-weight="700" text-anchor="end">56.712</text>
+<text x="784" y="856" fill="#191919" font-size="14" font-weight="400" text-anchor="end">72.738</text>
+<text x="808" y="856" fill="#595959" font-size="14" font-weight="400" text-anchor="start">chenzhuoyu</text>
+<path d="M20 871H920" stroke="#e8ebee"/>
+<text x="20" y="896" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-fib</text>
+<rect x="252" y="881" width="69.37" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="893" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="896" fill="#191919" font-size="14" font-weight="700" text-anchor="end">10.878</text>
+<text x="784" y="896" fill="#191919" font-size="14" font-weight="400" text-anchor="end">47.360</text>
+<text x="808" y="896" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 911H920" stroke="#e8ebee"/>
+<text x="20" y="936" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-insertionsort</text>
+<rect x="252" y="921" width="82.75" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="933" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="936" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1.413</text>
+<text x="784" y="936" fill="#191919" font-size="14" font-weight="400" text-anchor="end">5.157</text>
+<text x="808" y="936" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 951H920" stroke="#e8ebee"/>
+<text x="20" y="976" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-mandelbrot-huge</text>
+<rect x="252" y="961" width="170.47" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="973" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="976" fill="#191919" font-size="14" font-weight="700" text-anchor="end">799.052</text>
+<text x="784" y="976" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,415.569</text>
+<text x="808" y="976" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 991H920" stroke="#e8ebee"/>
+<text x="20" y="1016" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-mandelbrot-opt</text>
+<rect x="252" y="1001" width="168.91" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1013" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1016" fill="#191919" font-size="14" font-weight="700" text-anchor="end">151.184</text>
+<text x="784" y="1016" fill="#191919" font-size="14" font-weight="400" text-anchor="end">270.310</text>
+<text x="808" y="1016" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1031H920" stroke="#e8ebee"/>
+<text x="20" y="1056" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-mandelbrot-tiny</text>
+<rect x="252" y="1041" width="177.43" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1053" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1056" fill="#191919" font-size="14" font-weight="700" text-anchor="end">40.937</text>
+<text x="784" y="1056" fill="#191919" font-size="14" font-weight="400" text-anchor="end">69.679</text>
+<text x="808" y="1056" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1071H920" stroke="#e8ebee"/>
+<text x="20" y="1096" fill="#191919" font-size="14" font-weight="500" text-anchor="start">fabian-mandelbrot-titannic</text>
+<rect x="252" y="1081" width="160.07" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1093" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1096" fill="#191919" font-size="14" font-weight="700" text-anchor="end">61.841</text>
+<text x="784" y="1096" fill="#191919" font-size="14" font-weight="400" text-anchor="end">116.670</text>
+<text x="808" y="1096" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 1111H920" stroke="#e8ebee"/>
+<text x="20" y="1136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">pablojorge-random</text>
+<rect x="252" y="1121" width="236.15" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">10.992</text>
+<text x="784" y="1136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">14.057</text>
+<text x="808" y="1136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">chenzhuoyu</text>
+<path d="M20 1151H920" stroke="#e8ebee"/>
+<text x="20" y="1176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Mandelbrot-extreme</text>
+<rect x="252" y="1161" width="171.17" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">103.939</text>
+<text x="784" y="1176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">183.378</text>
+<text x="808" y="1176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1191H920" stroke="#e8ebee"/>
+<text x="20" y="1216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Mandelbrot-r64</text>
+<rect x="252" y="1201" width="144.22" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">128.954</text>
+<text x="784" y="1216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">270.037</text>
+<text x="808" y="1216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1231H920" stroke="#e8ebee"/>
+<text x="20" y="1256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Mandelbrot-tiny</text>
+<rect x="252" y="1241" width="174.18" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">40.351</text>
+<text x="784" y="1256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">69.964</text>
+<text x="808" y="1256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1271H920" stroke="#e8ebee"/>
+<text x="20" y="1296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Prime-orig</text>
+<rect x="252" y="1281" width="75.47" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">4.577</text>
+<text x="784" y="1296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">18.316</text>
+<text x="808" y="1296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1311H920" stroke="#e8ebee"/>
+<text x="20" y="1336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-Zozotez</text>
+<rect x="252" y="1321" width="264.43" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">4.682</text>
+<text x="784" y="1336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">5.348</text>
+<text x="808" y="1336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">rustfuck</text>
+<path d="M20 1351H920" stroke="#e8ebee"/>
+<text x="20" y="1376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-al-count-1</text>
+<rect x="252" y="1361" width="141.61" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">22.587</text>
+<text x="784" y="1376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">48.169</text>
+<text x="808" y="1376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 1391H920" stroke="#e8ebee"/>
+<text x="20" y="1416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">rdebath-al-count-3</text>
+<rect x="252" y="1401" width="177.46" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">173.234</text>
+<text x="784" y="1416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">294.801</text>
+<text x="808" y="1416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 1431H920" stroke="#e8ebee"/>
+<text x="20" y="1456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-bfcl</text>
+<rect x="252" y="1441" width="10.61" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">12.508</text>
+<text x="784" y="1456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">355.978</text>
+<text x="808" y="1456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 1471H920" stroke="#e8ebee"/>
+<text x="20" y="1496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-bfi446</text>
+<rect x="252" y="1481" width="133.78" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">68.310</text>
+<text x="784" y="1496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">154.207</text>
+<text x="808" y="1496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 1511H920" stroke="#e8ebee"/>
+<text x="20" y="1536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">sange-htmlconv</text>
+<rect x="252" y="1521" width="91.64" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="1533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="1536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.258</text>
+<text x="784" y="1536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">7.442</text>
+<text x="808" y="1536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+</svg>

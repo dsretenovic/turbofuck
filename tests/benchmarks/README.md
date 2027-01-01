@@ -6,79 +6,54 @@ Our goal is to run each program faster than every other correct interpreter in t
 
 ## Goals
 
-| Goal | Latest evidence |
-| --- | --- |
-| Lead on every [standard program](PROGRAMS.md#standard) without a JIT | <!-- score:begin -->**15/15** at [`ea5a853`](https://github.com/dsretenovic/turbofuck/commit/ea5a8533dca0a02129aea20b63417ac0fd7a4b64) on Apple M5 Pro · macOS 27.3.1 · arm64<!-- score:end --> |
-| Lead on every additional [heavy program](PROGRAMS.md#heavy) without a JIT | [PR #50](https://github.com/dsretenovic/turbofuck/pull/50) reported 36/36 alongside the original 12, measured at [`956c88a`](https://github.com/dsretenovic/turbofuck/commit/956c88ab5d8bffda05ede7f8b6ba7d5976b6c456). A full run under the current method is pending. |
-| Lead on every [short program](PROGRAMS.md#short) without a JIT | [PR #50](https://github.com/dsretenovic/turbofuck/pull/50) reported 87 ahead, 45 within 2% and none further behind, measured at [`956c88a`](https://github.com/dsretenovic/turbofuck/commit/956c88ab5d8bffda05ede7f8b6ba7d5976b6c456). The 45 are too close to count as leads. |
-| Offer a JIT mode alongside the interpreter | Only the interpreter is available. It selects precompiled routines for common loops. |
-| Lead on the same programs with JIT enabled | Pending a JIT. Use the same inputs and output checks, and rank only JIT runs. |
-| Verify the results across architectures | Measured on Apple silicon. Linux x86-64 and the other supported targets still need independent runs. |
+<!-- score:begin -->
 
-The standard score comes from the [raw samples](results.csv). The two wider surveys were development checks with a narrower selection of rivals and different timing rules. The PRs report counts without a full matrix of timings. A lead here applies to the measured builds, programs and machine.
+Measured at [`0abcb1a`](https://github.com/dsretenovic/turbofuck/commit/0abcb1ae76022be7e286fd7a68a8002aa3973179) on Apple M5 Pro · macOS 27.3.1 · arm64. Each link opens the individual programs.
+
+| Mode | Suite | Lowest median | Ahead | Close | Tied | Behind | No rival |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| non-JIT | [Standard](NON-JIT.md#standard) | 15/15 | 15 | 0 | 0 | 0 | 0 |
+| non-JIT | [Heavy](NON-JIT.md#heavy) | 36/36 | 36 | 0 | 0 | 0 | 0 |
+| non-JIT | [Short](NON-JIT.md#short) | 129/132 | 100 | 32 | 0 | 0 | 0 |
+| JIT | [Standard](JIT.md#standard) | 15/15 | 15 | 0 | 0 | 0 | 0 |
+| JIT | [Heavy](JIT.md#heavy) | 36/36 | 36 | 0 | 0 | 0 | 0 |
+| JIT | [Short](JIT.md#short) | 130/132 | 110 | 22 | 0 | 0 | 0 |
+
+<!-- score:end -->
+
+**Lowest median** counts strict wins on the measured inputs. The next five columns partition all programs. For standard and heavy programs, a lower median counts as ahead. For short programs, differences within 2% of the fastest rival's median are **close**, whichever median was lower. An exact tie has its own column. A program with **no rival** passed all turbofuck checks but had no valid competing time. It earns no win.
+
+The two goals are to lead on every program with the JIT enabled and on every program with it disabled. The JIT runs on little-endian 64-bit ARM on macOS and Linux. The timings here cover one Apple silicon machine and the configurations below. Other processors and operating systems still need independent measurements.
 
 ## Standard results
 
 <!-- benchmark:begin -->
 
-Among 13 non-JIT interpreters, turbofuck [`ea5a853`](https://github.com/dsretenovic/turbofuck/commit/ea5a8533dca0a02129aea20b63417ac0fd7a4b64) was fastest on **15 of 15 standard programs**. The medians add up to **4.99 seconds**.
+**Benchmarks** · [`0abcb1a`](https://github.com/dsretenovic/turbofuck/commit/0abcb1ae76022be7e286fd7a68a8002aa3973179) · Apple M5 Pro · macOS 27.3.1 · arm64
 
-Apple M5 Pro · macOS 27.3.1 · arm64 · 2026-12-25 · 3 timed runs per program after one warm-up
+Each chart compares the standard programs with the fastest rival that produced the expected output on each one. Lower is faster. The two modes compete separately.
+
+**non-JIT** · Against 12 rival configurations, turbofuck had the lowest median on **15/15** standard, **36/36** heavy and **129/132** short programs. On 32 short programs the gap was within 2%, too close to call. [All non-JIT results](NON-JIT.md)
+
+Standard programs · 2027-01-01 · 5 timed runs per program after one warm-up
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="chart-dark.svg">
-  <img alt="Non-JIT median times for turbofuck ea5a853 and the fastest rival on each program. turbofuck led on 15 of 15." src="chart-light.svg">
+  <img alt="non-JIT medians for 0abcb1a and the fastest matching rival on each standard program, in ms." src="chart-light.svg">
+</picture>
+
+**JIT** · Against 20 rival configurations, turbofuck had the lowest median on **15/15** standard, **36/36** heavy and **130/132** short programs. On 22 short programs the gap was within 2%, too close to call. [All JIT results](JIT.md)
+
+Standard programs · 2027-01-01 · 5 timed runs per program after one warm-up
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="chart-jit-dark.svg">
+  <img alt="JIT medians for 0abcb1a and the fastest matching rival on each standard program, in ms." src="chart-jit-light.svg">
 </picture>
 
 <!-- benchmark:end -->
 
-Each pair compares turbofuck with the fastest rival that produced the expected bytes. The tables split the roster for readability and repeat turbofuck. **Bold** marks the lowest median across both tables. All times are milliseconds.
-
-<!-- tables:begin -->
-
-Rivals produced valid timings in **163 of 180** attempts. On **15 of 15 programs**, turbofuck’s slowest timed run beat every valid rival’s fastest timed run.
-
-| Program | turbofuck | bffsree | bf-cpp | bf2run | bfi | brainforked | tritium |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Collatz | **418.26** | 859.73 | 716.91 | 820.79 | 1,239.60 | 1,048.11 | 830.38 |
-| Counter | **3.60** | 1,689.15 | 1,097.17 | 915.60 | 1,394.31 | 1,994.87 | 1,232.84 |
-| EasyOpt | **2.62** | 22.01 | 30.23 | 21.71 | 25.44 | 588.25 | 11.25 |
-| Factor | **412.95** | 922.48 | 878.96 | 1,402.79 | 1,370.60 | 1,416.59 | 1,264.55 |
-| Hanoi | **5.86** | 8.13 | 48.31 | 9.24 | 51.94 | 8.16 | 13.52 |
-| Life | **4.03** | 10.09 | 10.66 | 9.93 | 10.63 | 12.22 | 9.77 |
-| Long | **10.87** | 28.93 | 249.39 | 406.13 | 375.34 | 532.03 | 25.96 |
-| Mandelbrot | **241.82** | 299.74 | 712.56 | 1,161.30 | 1,364.02 | 691.13 | 1,015.84 |
-| Prime8 | **14.60** | 50.53 | 583.95 | 48.83 | 683.84 | 1,562.00 | 48.14 |
-| SelfInt | **308.25** | 1,278.06 | 2,156.44 | 2,203.24 | 2,636.53 | 2,523.11 | 1,521.49 |
-| Sudoku | **247.82** | 452.02 | 364.23 | 535.14 | different | crash | 399.47 |
-| awib-0.4 | **10.19** | crash | crash | 11.53 | 11.87 | crash | 14.74 |
-| go2bf binary tree | **466.86** | 968.71 | 2,124.33 | 2,285.40 | 2,190.71 | 2,396.89 | 2,166.87 |
-| go2bf Fibonacci | **734.52** | 1,798.40 | 3,653.84 | 3,992.76 | 4,086.57 | 3,922.06 | 3,768.94 |
-| go2bf Mandelbrot | **2,107.27** | 3,230.11 | 3,646.50 | 3,759.02 | 4,067.03 | 4,160.17 | 3,592.48 |
-| Total | 4,989.53 | — | — | 17,583.40 | — | — | 15,916.25 |
-
-| Program | turbofuck | bropt | brust | bfrs | rbf | bfit | mdl |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Collatz | **418.26** | 808.85 | 1,451.26 | 1,862.60 | 2,123.27 | 1,947.23 | 2,637.53 |
-| Counter | **3.60** | 1,457.68 | 2,153.74 | 2,344.37 | 3,789.70 | 2,198.60 | 4,319.97 |
-| EasyOpt | **2.62** | 30.61 | 30.23 | 47.58 | 32.90 | 2,419.50 | 56.49 |
-| Factor | **412.95** | 1,068.07 | 1,576.70 | 2,215.75 | 2,281.38 | 3,364.74 | 2,927.33 |
-| Hanoi | **5.86** | 9.98 | 89.38 | 158.72 | 83.11 | 3,742.55 | 180.55 |
-| Life | **4.03** | 10.55 | 10.68 | 20.59 | 15.56 | 733.37 | 19.86 |
-| Long | **10.87** | different | different | 751.15 | 569.20 | 3,340.26 | different |
-| Mandelbrot | **241.82** | 946.75 | 1,301.34 | 1,769.87 | 1,896.62 | 2,033.86 | 3,313.76 |
-| Prime8 | **14.60** | 57.94 | 1,059.16 | 1,241.41 | 1,082.99 | 2,723.93 | 1,643.04 |
-| SelfInt | **308.25** | 1,664.84 | 2,060.29 | 1,801.86 | 3,069.22 | 5,705.59 | timeout |
-| Sudoku | **247.82** | 445.89 | 580.75 | 1,113.43 | 837.48 | 3,446.20 | 1,432.94 |
-| awib-0.4 | **10.19** | 18.22 | 19.87 | 23.79 | 21.24 | crash | crash |
-| go2bf binary tree | **466.86** | 2,238.86 | 2,341.81 | 2,456.70 | 3,132.45 | timeout | timeout |
-| go2bf Fibonacci | **734.52** | 3,972.92 | 3,918.66 | 4,170.14 | 5,155.80 | timeout | timeout |
-| go2bf Mandelbrot | **2,107.27** | 4,127.47 | 4,416.39 | 5,193.31 | 5,945.15 | timeout | timeout |
-| Total | 4,989.53 | — | — | 25,171.28 | 30,036.07 | — | — |
-
-<!-- tables:end -->
-
-A dash means the interpreter has no complete suite total. `different` means the output bytes differed, `crash` a signal or panic, `error` another nonzero exit, `stderr` an unexpected diagnostic and `timeout` a run over the time limit. For example, Long writes the single byte `CA`. Some interpreters encode it as UTF-8 `C3 8A`. This comparison requires the exact byte.
+The full [non-JIT tables](NON-JIT.md) and [JIT tables](JIT.md) cover all three suites. Each includes the nearest rival, individual results for every configuration, failures, charts and raw samples.
 
 ## Programs and inputs
 
@@ -93,44 +68,83 @@ The programs keep their upstream licenses. The manifests and download instructio
 
 ## Method
 
-**Non-JIT.** Every entry interprets the program. Tritium is built with its JIT backends disabled and forced into interpreter mode with `-r`. Its `-b -z` select byte cells and zero at EOF. `bf2run` is a separate interpreter from the same project. The Rust `rbf` below is slerpyyy's interpreter. The lukad project only supplies programs in the extended set.
+In **non-JIT** runs, turbofuck is built with `--no-default-features`. All entries interpret the program. Tritium has its compiler backends disabled and runs with `-r`. Its `-b -z` select byte cells and zero at EOF. `bf2run` is a separate interpreter in the same project. The Rust `rbf` in this group is slerpyyy's interpreter.
 
-**JIT.** There is no JIT leaderboard yet. Once turbofuck has that mode, run it and every eligible rival with JIT enabled on the same manifests. Include compilation in process time, record each backend and its flags, and publish separate samples, tables and charts. Never pool the two modes or count ahead-of-time compilation as a JIT.
+In **JIT** runs, turbofuck is built with `--features=jit`. Both turbofuck builds take just a file name. This keeps startup comparable, since passing any option, including `--no-jit`, loads the full command-line parser. JIT compilation is part of the measured time. Some programs finish before the compiler starts. The roster includes 17 rival projects and three additional settings for hpbf and cranefack. The `lukad-rbf` JIT and slerpyyy's interpreter are different projects. Ahead-of-time compilation is outside both groups.
+
+[build.sh](build.sh) and [build-jit.sh](build-jit.sh) record the build commands. The Rust builds use locked release profiles. bffsree uses its fast configuration, bf-cpp and bfi use native CPU settings, and bropt's optional safety checks are off. Tape sizes and bounds checks vary. bfrs and Brainfly get 65,536 cells. hpbf's `--static` omits bounds checks. turbofuck uses its defaults.
+
+The JIT build uses [local lockfiles](locks) for three projects that lack them. It patches copies of those sources to make bf-jit-rs accept its caller's slice on ARM, build rustfuck with stable Rust and make cranefack respect its verbose flag. This keeps unsolicited compiler timings out of cranefack's output. GNU lightning 2.2.3 needs assertions enabled on this platform to mark its code executable.
 
 <!-- roster:begin -->
 
-| Interpreter | Source | Arguments before the file |
-| --- | --- | --- |
-| bffsree | [sreekotay/bffsree](https://github.com/sreekotay/bffsree/tree/38f0eef78978193da9fa985965379e8dbf4a2d9b) | None |
-| bf-cpp | [Jumbub/bf-cpp](https://github.com/Jumbub/bf-cpp/tree/a7c99b1c98d56534c77edb7c1fe47aae9975d00e) | None |
-| bf2run | [rdebath/Brainfuck](https://github.com/rdebath/Brainfuck/tree/525d346c006ea30dfc847ae3b32ed44d44fa9925) | `-b` |
-| bfi | [thehxdev/bfi](https://github.com/thehxdev/bfi/tree/3be6fc5243b963424b0cf908ed433de950163817) | None |
-| brainforked | [JohnCGriffin/BrainForked](https://github.com/JohnCGriffin/BrainForked/tree/ab96b84a7c3371b6b168dcaac79166488f3712ae) | None |
-| tritium | [rdebath/Brainfuck](https://github.com/rdebath/Brainfuck/tree/525d346c006ea30dfc847ae3b32ed44d44fa9925) | `-r -b -z` |
-| bropt | [void-hoge/bropt](https://github.com/void-hoge/bropt/tree/5dd8ba8d0b34b7e3bff1a0aced1964c5b7cafcd9) | None |
-| brust | [void-hoge/brust](https://github.com/void-hoge/brust/tree/c82ecfebcdc8c7015375adc9e06966c405752830) | None |
-| bfrs | [Maneren/brainfuck-rs](https://github.com/Maneren/brainfuck-rs/tree/64ac87cab79391b1e7298f74a57f2b726d20a535) | `-m 65536` |
-| rbf | [slerpyyy/rbf](https://github.com/slerpyyy/rbf/tree/d1ef28398e3d5275ef2de0d0bfbf4cd0f3838fcb) | None |
-| bfit | [64/bfit](https://github.com/64/bfit/tree/a953f5999dac3ee173226262c836cecfef81d5db) | None |
-| mdl | [MDLC01/brainfuck-interpreter](https://github.com/MDLC01/brainfuck-interpreter/tree/3ee2f5f3540362b47db28490bede4940a29f09b9) | None |
+### non-JIT rivals
+
+| Interpreter | Source | Backend | Arguments before the file |
+| --- | --- | --- | --- |
+| bffsree | [sreekotay/bffsree](https://github.com/sreekotay/bffsree/tree/38f0eef78978193da9fa985965379e8dbf4a2d9b) | Interpreter | None |
+| bf-cpp | [Jumbub/bf-cpp](https://github.com/Jumbub/bf-cpp/tree/a7c99b1c98d56534c77edb7c1fe47aae9975d00e) | Interpreter | None |
+| bf2run | [rdebath/Brainfuck](https://github.com/rdebath/Brainfuck/tree/525d346c006ea30dfc847ae3b32ed44d44fa9925) | Interpreter | `-b` |
+| bfi | [thehxdev/bfi](https://github.com/thehxdev/bfi/tree/3be6fc5243b963424b0cf908ed433de950163817) | Interpreter | None |
+| brainforked | [JohnCGriffin/BrainForked](https://github.com/JohnCGriffin/BrainForked/tree/ab96b84a7c3371b6b168dcaac79166488f3712ae) | Interpreter | None |
+| tritium | [rdebath/Brainfuck](https://github.com/rdebath/Brainfuck/tree/525d346c006ea30dfc847ae3b32ed44d44fa9925) | Interpreter | `-r -b -z` |
+| bropt | [void-hoge/bropt](https://github.com/void-hoge/bropt/tree/5dd8ba8d0b34b7e3bff1a0aced1964c5b7cafcd9) | Interpreter | None |
+| brust | [void-hoge/brust](https://github.com/void-hoge/brust/tree/c82ecfebcdc8c7015375adc9e06966c405752830) | Interpreter | None |
+| bfrs | [Maneren/brainfuck-rs](https://github.com/Maneren/brainfuck-rs/tree/64ac87cab79391b1e7298f74a57f2b726d20a535) | Interpreter | `-m 65536` |
+| rbf | [slerpyyy/rbf](https://github.com/slerpyyy/rbf/tree/d1ef28398e3d5275ef2de0d0bfbf4cd0f3838fcb) | Interpreter | None |
+| bfit | [64/bfit](https://github.com/64/bfit/tree/a953f5999dac3ee173226262c836cecfef81d5db) | Interpreter | None |
+| mdl | [MDLC01/brainfuck-interpreter](https://github.com/MDLC01/brainfuck-interpreter/tree/3ee2f5f3540362b47db28490bede4940a29f09b9) | Interpreter | None |
+
+### JIT rivals
+
+| Interpreter | Source | Backend | Arguments before the file |
+| --- | --- | --- | --- |
+| tritium | [rdebath/Brainfuck](https://github.com/rdebath/Brainfuck/tree/525d346c006ea30dfc847ae3b32ed44d44fa9925) | GNU lightning | `-j -b -z` |
+| hpbf | [rolandbernard/hpbf](https://github.com/rolandbernard/hpbf/tree/516bd1596016c5f82636501695300d6d6f25186b) | LLVM | `--llvm-jit --static -f` |
+| lukad-rbf | [lukad/rbf](https://github.com/lukad/rbf/tree/f07149675c6e59e82cd2b8276b3c57e8f0c92a9f) | dynasm-rs | None |
+| brainzag | [vtan/brainzag](https://github.com/vtan/brainzag/tree/576a2b7442c0ef2827065696709133d41fbc4280) | ARM64 | `-jo` |
+| bfzig | [iyadzargar/brainfuck.zig](https://github.com/iyadzargar/brainfuck.zig/tree/44944f77f27ece47576c5970916d3c9131ceea20) | ARM64 | `--jit` |
+| easyaspi | [easyaspi314/brainfuck-jit](https://github.com/easyaspi314/brainfuck-jit/tree/3fb0cae6f3310b79583248580d2ad5b875b0932d) | ARM64 | `-O2` |
+| t3tra | [t3tra-dev/bfjit](https://github.com/t3tra-dev/bfjit/tree/f165178864ec8add5561492afc2546aee7779b4a) | ARM64 | None |
+| chenzhuoyu | [chenzhuoyu/bf_jit](https://github.com/chenzhuoyu/bf_jit/tree/dcfeda8f43d6fed252644aa7b3109bc66a64404d) | ARM64 | `-j` |
+| bjit | [mateocabanal/bjit](https://github.com/mateocabanal/bjit/tree/ffac7b811e068942b0498f808b86cf821803f997) | ARM64 | None |
+| brainmuck | [eddieantonio/brainmuck.rs](https://github.com/eddieantonio/brainmuck.rs/tree/fc50be35a31f0a6a2861c7e4bfd538c27482012f) | ARM64 | None |
+| fucker | [danthedaniel/BF-JIT](https://github.com/danthedaniel/BF-JIT/tree/c5f3b99942eebb6745a5afa7e0d6f2ff51f4f10c) | ARM64 | None |
+| cranefack | [vstroebel/cranefack](https://github.com/vstroebel/cranefack/tree/8fb94f9d857c7946fbb9aafc8797d234f97685bb) | Cranelift | `run -j` |
+| rbfj | [beanifier/rbfj](https://github.com/beanifier/rbfj/tree/2fd0a9d35bfdfc79bb0d3f01809733f508ebfc14) | Cranelift | None |
+| rodrigodd | [rodrigodd/bf-compiler](https://github.com/rodrigodd/bf-compiler/tree/38467e4f6954b294d3aae70fd69514b53a7cce0a) | Cranelift | None |
+| bf-jit-rs | [soirihiroka/bf-jit-rs](https://github.com/soirihiroka/bf-jit-rs/tree/ab2dd832b4417fada795f2d190ae63e75e1d4c6c) | dynasm-rs | `-m jit -i` |
+| rustfuck | [john-h-k/rustfuck](https://github.com/john-h-k/rustfuck/tree/562a25371c187f2f39d11479504a64100e0a8c06) | ARM64 | `--jit` |
+| brainfly | [hez2010/Brainfly](https://github.com/hez2010/Brainfly/tree/2e1d1b56725dd69b2278ee4566ee2dacfca5d348) | .NET | `run 65536` |
+| hpbf-O1 | [rolandbernard/hpbf](https://github.com/rolandbernard/hpbf/tree/516bd1596016c5f82636501695300d6d6f25186b) | LLVM | `--llvm-jit -O1 -f` |
+| hpbf-O5 | [rolandbernard/hpbf](https://github.com/rolandbernard/hpbf/tree/516bd1596016c5f82636501695300d6d6f25186b) | LLVM | `--llvm-jit -O5 -f` |
+| cranefack-O3 | [vstroebel/cranefack](https://github.com/vstroebel/cranefack/tree/8fb94f9d857c7946fbb9aafc8797d234f97685bb) | Cranelift | `run -j -O 3` |
 
 <!-- roster:end -->
 
-[build.sh](build.sh) records the exact build commands. Rust uses locked release profiles. The C and C++ builds use `-O3`. bffsree uses its fast configuration, bf-cpp and bfi use native CPU settings, and bropt's optional safety checks are off. Tape sizes and bounds checks differ between implementations. bfrs gets 65,536 cells. turbofuck uses its defaults. The recorded standard run used Rust 1.100.0, Apple Clang 21.0.0 and Python 3.15.2.
+### Timing
 
-[run.py](run.py) starts one fresh process at a time and rotates the order by one interpreter after each pass. Wall time includes startup, parsing, optimization, execution and collecting output through pipes. Building, downloading and checking the output are outside the timer. Each total sums unrounded program medians. Rank by the lowest unrounded median on each program, with no win for a tie. Small differences can be noise.
+[run.py](run.py) launches fresh processes one at a time. On macOS, Python can use `posix_spawn` when there are no extra inheritable file descriptors. Wall time includes process startup, loading the program, parsing, optimization, compilation, execution and collecting output through pipes. Downloads, builds, the descriptor check and hashing the output happen outside the timer.
 
-For the 25 December run, a clean rebuild revealed that the cached Tritium binary still offered an optional C compiler backend. Both builds used `-r`. We repeated all 15 programs with the compiler backend removed, alternating that build with turbofuck. The table uses all three new Tritium samples per program and keeps the original turbofuck samples from the full roster. The extra turbofuck checks do not enter its score.
+Each program gets one warm-up per configuration. The timed passes use a Williams design to vary both the starting interpreter and which one runs immediately before each other interpreter. A full cycle balances those positions. Shorter runs or failures partway through can leave the cycle incomplete. Rankings use unrounded medians for each program separately. Small differences can be noise. Each report also counts programs on which the slowest turbofuck sample beat the fastest sample of every matching rival.
 
-Every warm-up and timed run must succeed within 10 seconds and match the output hash. The runner strips only bfrs's mandatory timing line. A failed rival gets a status and no time for that program. Only successful timings compete for first place. A turbofuck failure stops the run. Publishing requires a valid rival for every program.
+Every successful configuration gets five timed runs. In the short suite, any configuration with a median below 10 ms over its first five runs gets 246 more, for 251 in total. The first five still count. This gives more precision where startup noise matters most. A dagger (†) in the expanded short tables marks times based on five samples. Blank trailing columns in the raw data correspond to those skipped runs.
+
+The recorded runs used Rust 1.100.0, Apple Clang 21.0.0, Python 3.15.2, CMake 4.5.0, .NET SDK 11.0.100 and .NET runtime 10.0.15. The runner and its children shared the same macOS sandbox with network access disabled and writes limited to the temporary benchmark area and system devices. The Mac ran on battery until near the end of the heavy JIT suite, then on AC power for the heavy non-JIT suite. Compare engines within each run.
+
+### Output checks
+
+Every warm-up and timed run must match the expected output hash within 10 seconds. A complete run must also exit successfully with empty stderr. For terminating programs the runner removes two mandatory CLI trailers, the timing line from bfrs and one final newline from rbfj. For endless programs it compares exactly the specified prefix, stops the timer when that many bytes have arrived and terminates the process. Every byte of the prefix counts.
+
+A turbofuck failure stops the run. A rival failure discards all its samples for that program. `different` means the bytes differed or the prefix was incomplete, `crash` a signal or panic, `error` another nonzero exit, `stderr` an unexpected diagnostic and `timeout` a run over the time limit. For example, Long writes the single byte `CA`. Encoding it as UTF-8 `C3 8A` fails the check.
 
 The original 12 expected outputs came from version 1.0.1. The go2bf checks use `121393` and `3264000` followed by a newline and an independently calculated image from the [fixed-point algorithm](https://github.com/sreekotay/bffsree/blob/38f0eef78978193da9fa985965379e8dbf4a2d9b/comparison/programs/mandelbrot.go). Extended hashes record the output of `ea5a853` as regression checks. Matching one input alone cannot establish general correctness.
 
-### What the interpreter optimizes
+### What the engines optimize
 
-[The parser](../../src/program.rs) starts with simple steps and waits until a loop has run often enough to justify more analysis. [Loop routines](../../src/machine/nest.rs) can then handle a whole nest of loops at once. These routines are part of the executable. The interpreter selects one based on the loops it sees at runtime.
+[The parser](../../src/program/parser.rs) turns the source into steps. [The interpreter](../../src/machine.rs) waits until a group of loops runs long enough to justify analysis. It can then select [precompiled routines](../../src/machine/nest.rs) for whole nests of loops. For example, if a countdown empties a cell in its first round and never refills it, the engine can add that cell’s contribution once and multiply the remaining constant additions by the number of rounds. Counter reuses the results of complete rounds when the starting cells match. SelfInt repeatedly searches for zero and can skip cells already known to be nonzero.
 
-Counter benefits from [reusing loop results](../../src/machine.rs) when the starting cells match. SelfInt repeatedly searches for zero, so it can skip cells already known to be nonzero. Near a tape edge, the original steps preserve wrapping and the exact error location. [Randomized tests](../random_programs.rs) compare the shortcuts with single-command execution.
+[The JIT](../../src/machine/jit.rs) first makes a quick translation of a busy group of steps. It counts loop rounds and spends more time optimizing frequently used loops, including keeping cells in registers and combining rounds that follow the same path. On programs such as Long, an inner loop can keep crossing the same cells. The engine can reuse a complete traversal when the whole input window matches. The original steps remain available for unusual paths, wrapping and exact error locations. [Randomized tests](../random_programs.rs) compare both engines with single-command execution.
 
 ## Run the benchmarks
 
@@ -152,35 +166,58 @@ done
 
 ### Compare all interpreters
 
+The full comparison took **3 hours 4 minutes** on the measured Mac after the builds finished. Running 183 programs across 34 configurations produced 776,538 timed samples, plus warm-ups and failed attempts. The 225 timeouts alone took about 38 minutes. The `--verify` check above needs only 183 launches.
+
 Use this commit to reproduce the chart, or set `revision=HEAD` to test a newer commit.
 
 <!-- revision:begin -->
 
 ```sh
-revision=ea5a8533dca0a02129aea20b63417ac0fd7a4b64
+revision=0abcb1ae76022be7e286fd7a68a8002aa3973179
 ```
 
 <!-- revision:end -->
 
+If the measured commit is missing from a fresh clone after a squash merge, fetch it with `git fetch origin "$revision"`. The candidate comes from a Git archive of that commit. The scripts, workloads and rival versions come from your checkout.
+
+The full JIT roster requires Apple silicon, CMake, Make, a .NET SDK that can target .NET 10, the .NET 10 runtime and zstd under `/opt/homebrew`. Use a temporary path without spaces and allow several gigabytes for dependencies. [jit_tools.py](jit_tools.py) downloads and checks GNU lightning 2.2.3, LLVM 17.0.6, Zig 0.11.0 and 0.16.0, and zig-clap 0.7.0 under the temporary directory. The individual builds compile and run third-party code. Use an isolated environment you trust.
+
+Both modes can share the same directory. Each build uses a separate set of executables and records their hashes in `build.json`. Use a fresh directory to rebuild. On a system that only supports the non-JIT comparison, omit the second build and the second runner command.
+
 ```sh
 sh tests/benchmarks/build.sh "$bench" "$revision"
+sh tests/benchmarks/build.sh --jit "$bench" "$revision"
 host="$(uname -srm)"
-python3 -B tests/benchmarks/run.py "$bench" --host "$host" > "$bench/results.csv"
+for suite in standard heavy short; do
+    rounds=5
+    suffix="-$suite"
+    if [ "$suite" = standard ]; then suffix=; fi
+    if [ "$suite" = short ]; then rounds=251; fi
+    python3 -B tests/benchmarks/run.py "$bench" --host "$host" --suite "$suite" \
+        --rounds "$rounds" > "$bench/results$suffix.csv"
+    python3 -B tests/benchmarks/run.py "$bench" --jit --host "$host" --suite "$suite" \
+        --rounds "$rounds" > "$bench/results-jit$suffix.csv"
+done
 ```
 
-Include the CPU model in `host` when publishing. The build script fetches the standard programs and all competitors automatically. To check outputs quickly or run either extended suite after fetching it, use these commands.
+Include the CPU model in `host` when publishing. `--verify` by itself checks the corresponding turbofuck binary in the benchmark directory. For a separate non-JIT historical comparison, `--baselines` adds [naive C](naive.c) and executables named `releases/turbofuck-X.Y.Z` under the benchmark directory. These get a 120-second limit on terminating programs and stay outside the rankings.
+
+### Repeat close comparisons
+
+After building the measured revision, you can check the closest short programs in a few minutes. [recheck.py](recheck.py) selects every short program that was close, tied or behind in the published run. It repeats turbofuck, all rivals that matched or beat its median and every rival within 3% of the fastest rival. Use `--results` to select cases from your own full short CSV.
 
 ```sh
-python3 -B tests/benchmarks/run.py "$bench" --verify
-python3 -B tests/benchmarks/run.py "$bench" --suite heavy --host "$host" > "$bench/heavy.csv"
-python3 -B tests/benchmarks/run.py "$bench" --suite short --host "$host" > "$bench/short.csv"
+python3 -B tests/benchmarks/recheck.py "$bench" --host "$host" > "$bench/recheck.csv"
+python3 -B tests/benchmarks/recheck.py "$bench" --host "$host" --jit > "$bench/recheck-jit.csv"
 ```
 
-`--rounds N` changes the number of measured runs. For a separate historical comparison, `--baselines` adds [naive C](naive.c) and any executables named `releases/turbofuck-X.Y.Z` under the benchmark directory. These get a 120-second limit and stay outside the leaderboard.
+Each selected configuration gets a warm-up and 1,001 timed runs with the same output checks. The terminal shows the medians and the percentage by which turbofuck's time differs from the fastest rival's. A negative value means turbofuck was faster. The CSVs keep every sample separately. The smaller group changes which processes run back to back, so the full comparison keeps its original results.
+
+The [JIT repeat](JIT.md#repeat-of-close-or-slower-programs) and [non-JIT repeat](NON-JIT.md#repeat-of-close-or-slower-programs) used the same binaries on the same Mac, on AC power. Small margins can change sign between runs.
 
 ### Update the published results
 
-Archive the old samples with a distinct name and link them in [History](#history). Replace `tests/benchmarks/results.csv` with one complete standard run. Update the toolchain details above and the affected goals with evidence. Run these checks from the repository root.
+Archive the old samples with distinct names and link them in [History](#history). Replace the six current results CSVs with complete runs for one candidate on one machine. Replace the optional `recheck.csv` and `recheck-jit.csv` with repeats of those runs, or remove them and their links. Update the timing, power and toolchain details and note any change in method. From the repository root, run the following commands.
 
 ```sh
 python3 -B tests/benchmarks/report.py
@@ -188,9 +225,11 @@ python3 -B tests/benchmarks/report.py --check
 python3 -B tests/benchmarks/test_run.py
 ```
 
-The report regenerates both README summaries, the standard score, tables, light and dark charts and program catalog. The check rejects stale outputs, mixed revisions, incomplete rosters and other modes. The `suite_sha256` column ties the samples to the manifest, interpreter revisions, arguments and time limit. Keep each machine's measurements separate.
+The report regenerates the README summaries, goals, per-program tables, light and dark charts and program catalog. The check rejects stale outputs, mixed machines or revisions, misplaced modes and incomplete rosters. The `suite_sha256` column ties each set of samples to the mode, workload, rival versions, arguments, build scripts and time limit.
 
 ## History
+
+[25 December 2026 samples](results-ea5a853.csv) · [Original method and tables](https://github.com/dsretenovic/turbofuck/tree/6d146f2f83d370624701632bcb5df9eff950d635/tests/benchmarks). At `ea5a853` turbofuck led on the 15 standard programs without a JIT. After finding an optional C compiler backend in the cached Tritium build, we repeated its measurements with the backend removed. Both versions ran with `-r`. The archive keeps the three replacement Tritium samples per program and original samples for the other interpreters.
 
 The non-JIT engine learned to run whole nests of loops in [PR #42](https://github.com/dsretenovic/turbofuck/pull/42). The original 12 and the additional 36 then led in the development survey. The short-program survey tracked startup work separately. It compared turbofuck with bffsree, bf-cpp, bf2run and bfi using a 2% band for close results.
 

@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 730" role="img" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title>JIT  /  Standard programs. Median wall time in ms. Lower is faster.</title>
+<rect width="940" height="730" rx="10" fill="#ffffff"/>
+<text x="20" y="31" fill="#191919" font-size="20" font-weight="650" text-anchor="start">JIT  /  Standard programs</text>
+<text x="920" y="31" fill="#595959" font-size="14" font-weight="400" text-anchor="end">turbofuck 0abcb1a   ·   Apple M5 Pro · macOS 27.3.1 · arm64</text>
+<text x="20" y="57" fill="#595959" font-size="14" font-weight="400" text-anchor="start">Median time in ms, lower is faster. Each pair has its own scale. Only matching output counts.</text>
+<text x="20" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Program</text>
+<rect x="252" y="85" width="12.00" height="12" rx="2" fill="#e15717"/>
+<text x="272" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">turbofuck</text>
+<rect x="388" y="85" width="12.00" height="12" rx="2" fill="#7b838d"/>
+<text x="408" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Fastest rival</text>
+<text x="672" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">turbofuck</text>
+<text x="784" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="end">Rival</text>
+<text x="808" y="95" fill="#191919" font-size="14" font-weight="600" text-anchor="start">Interpreter</text>
+<path d="M20 111H920" stroke="#e8ebee"/>
+<text x="20" y="136" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Collatz</text>
+<rect x="252" y="121" width="269.85" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="133" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="136" fill="#191919" font-size="14" font-weight="700" text-anchor="end">244.792</text>
+<text x="784" y="136" fill="#191919" font-size="14" font-weight="400" text-anchor="end">273.961</text>
+<text x="808" y="136" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 151H920" stroke="#e8ebee"/>
+<text x="20" y="176" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Counter</text>
+<rect x="252" y="161" width="2.51" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="173" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="176" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.548</text>
+<text x="784" y="176" fill="#191919" font-size="14" font-weight="400" text-anchor="end">306.744</text>
+<text x="808" y="176" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 191H920" stroke="#e8ebee"/>
+<text x="20" y="216" fill="#191919" font-size="14" font-weight="500" text-anchor="start">EasyOpt</text>
+<rect x="252" y="201" width="218.17" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="213" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="216" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1.738</text>
+<text x="784" y="216" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2.405</text>
+<text x="808" y="216" fill="#595959" font-size="14" font-weight="400" text-anchor="start">cranefack</text>
+<path d="M20 231H920" stroke="#e8ebee"/>
+<text x="20" y="256" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Factor</text>
+<rect x="252" y="241" width="203.04" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="253" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="256" fill="#191919" font-size="14" font-weight="700" text-anchor="end">159.809</text>
+<text x="784" y="256" fill="#191919" font-size="14" font-weight="400" text-anchor="end">237.696</text>
+<text x="808" y="256" fill="#595959" font-size="14" font-weight="400" text-anchor="start">hpbf</text>
+<path d="M20 271H920" stroke="#e8ebee"/>
+<text x="20" y="296" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Hanoi</text>
+<rect x="252" y="281" width="78.87" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="293" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="296" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.645</text>
+<text x="784" y="296" fill="#191919" font-size="14" font-weight="400" text-anchor="end">10.129</text>
+<text x="808" y="296" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 311H920" stroke="#e8ebee"/>
+<text x="20" y="336" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Life</text>
+<rect x="252" y="321" width="112.35" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="333" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="336" fill="#191919" font-size="14" font-weight="700" text-anchor="end">2.811</text>
+<text x="784" y="336" fill="#191919" font-size="14" font-weight="400" text-anchor="end">7.555</text>
+<text x="808" y="336" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 351H920" stroke="#e8ebee"/>
+<text x="20" y="376" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Long</text>
+<rect x="252" y="361" width="93.94" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="373" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="376" fill="#191919" font-size="14" font-weight="700" text-anchor="end">1.797</text>
+<text x="784" y="376" fill="#191919" font-size="14" font-weight="400" text-anchor="end">5.778</text>
+<text x="808" y="376" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 391H920" stroke="#e8ebee"/>
+<text x="20" y="416" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Mandelbrot</text>
+<rect x="252" y="401" width="175.58" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="413" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="416" fill="#191919" font-size="14" font-weight="700" text-anchor="end">150.673</text>
+<text x="784" y="416" fill="#191919" font-size="14" font-weight="400" text-anchor="end">259.159</text>
+<text x="808" y="416" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 431H920" stroke="#e8ebee"/>
+<text x="20" y="456" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Prime8</text>
+<rect x="252" y="441" width="121.76" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="453" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="456" fill="#191919" font-size="14" font-weight="700" text-anchor="end">4.789</text>
+<text x="784" y="456" fill="#191919" font-size="14" font-weight="400" text-anchor="end">11.879</text>
+<text x="808" y="456" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 471H920" stroke="#e8ebee"/>
+<text x="20" y="496" fill="#191919" font-size="14" font-weight="500" text-anchor="start">SelfInt</text>
+<rect x="252" y="481" width="54.67" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="493" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="496" fill="#191919" font-size="14" font-weight="700" text-anchor="end">223.634</text>
+<text x="784" y="496" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,235.373</text>
+<text x="808" y="496" fill="#595959" font-size="14" font-weight="400" text-anchor="start">brainmuck</text>
+<path d="M20 511H920" stroke="#e8ebee"/>
+<text x="20" y="536" fill="#191919" font-size="14" font-weight="500" text-anchor="start">Sudoku</text>
+<rect x="252" y="521" width="84.54" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="533" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="536" fill="#191919" font-size="14" font-weight="700" text-anchor="end">29.050</text>
+<text x="784" y="536" fill="#191919" font-size="14" font-weight="400" text-anchor="end">103.772</text>
+<text x="808" y="536" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 551H920" stroke="#e8ebee"/>
+<text x="20" y="576" fill="#191919" font-size="14" font-weight="500" text-anchor="start">awib-0.4</text>
+<rect x="252" y="561" width="81.45" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="573" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="576" fill="#191919" font-size="14" font-weight="700" text-anchor="end">3.319</text>
+<text x="784" y="576" fill="#191919" font-size="14" font-weight="400" text-anchor="end">12.306</text>
+<text x="808" y="576" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 591H920" stroke="#e8ebee"/>
+<text x="20" y="616" fill="#191919" font-size="14" font-weight="500" text-anchor="start">go2bf binary tree</text>
+<rect x="252" y="601" width="47.16" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="613" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="616" fill="#191919" font-size="14" font-weight="700" text-anchor="end">303.597</text>
+<text x="784" y="616" fill="#191919" font-size="14" font-weight="400" text-anchor="end">1,944.011</text>
+<text x="808" y="616" fill="#595959" font-size="14" font-weight="400" text-anchor="start">lukad-rbf</text>
+<path d="M20 631H920" stroke="#e8ebee"/>
+<text x="20" y="656" fill="#191919" font-size="14" font-weight="500" text-anchor="start">go2bf Fibonacci</text>
+<rect x="252" y="641" width="40.20" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="653" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="656" fill="#191919" font-size="14" font-weight="700" text-anchor="end">454.561</text>
+<text x="784" y="656" fill="#191919" font-size="14" font-weight="400" text-anchor="end">3,415.239</text>
+<text x="808" y="656" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+<path d="M20 671H920" stroke="#e8ebee"/>
+<text x="20" y="696" fill="#191919" font-size="14" font-weight="500" text-anchor="start">go2bf Mandelbrot</text>
+<rect x="252" y="681" width="23.31" height="8" rx="2" fill="#e15717"/>
+<rect x="252" y="693" width="302.00" height="8" rx="2" fill="#7b838d"/>
+<text x="672" y="696" fill="#191919" font-size="14" font-weight="700" text-anchor="end">185.652</text>
+<text x="784" y="696" fill="#191919" font-size="14" font-weight="400" text-anchor="end">2,404.923</text>
+<text x="808" y="696" fill="#595959" font-size="14" font-weight="400" text-anchor="start">tritium</text>
+</svg>
