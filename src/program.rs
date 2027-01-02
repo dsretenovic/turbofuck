@@ -305,6 +305,10 @@ pub struct Patience {
     /// becomes simple machine code. A large loop has to run more of them, because
     /// it takes longer to write.
     pub draft: u32,
+    /// How many steps make such a loop very large. It has to run even more of them
+    /// then, by as many times as it's larger, because hardly any program often gets
+    /// to most of its steps.
+    pub large: usize,
     /// How many steps of that code a loop has to run for each one in it before
     /// it's compiled.
     pub worth: u32,
@@ -328,6 +332,13 @@ impl Default for Patience {
             times: 4,
             extra: 256,
             draft: 1536,
+            // It takes longer to write code for Intel and AMD processors than for
+            // ARM, where a draft is worth it all the same.
+            large: if cfg!(target_arch = "x86_64") {
+                16_384
+            } else {
+                usize::MAX
+            },
             worth: 200,
             first: 250_000,
             rounds: 2,

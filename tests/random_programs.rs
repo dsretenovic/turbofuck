@@ -150,6 +150,7 @@ fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) ->
         times: 0,
         extra: 0,
         draft: 0,
+        large: usize::MAX,
         worth: 0,
         first: 0,
         rounds: 0,
@@ -169,6 +170,7 @@ fn compare(source: &[u8], input: &[u8], settings: &Settings, patience: usize) ->
     // loops in them, or once they've run for a while.
     let later = Patience {
         draft: 1 + (source.len() % 7) as u32,
+        large: 1 + source.len() % 50,
         worth: [2, 16, 64, 200][(source.len() + input.len()) % 4],
         first: [0, 0, 100, 1000][source.len() % 4],
         rounds: (source.len() % 3) as u32,

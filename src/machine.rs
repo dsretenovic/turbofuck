@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicPtr;
 use std::sync::atomic::Ordering::{Relaxed, Release};
 
 use crate::program::nest::Nest;
-use crate::program::{Action, Division, Program, Step, Transfer};
+use crate::program::{Action, Division, Patience, Program, Step, Transfer};
 
 #[cfg(jit)]
 mod jit;
@@ -322,7 +322,7 @@ fn until_worth_it(
     mut outer: usize,
     run: &mut dyn FnMut(Place) -> Result<Place, Stop>,
 ) -> Result<Option<Range<usize>>, Stop> {
-    let (count, draft) = (program.steps.len(), program.patience.draft);
+    let (count, Patience { draft, large, .. }) = (program.steps.len(), program.patience);
     let first = outer == 0;
     // A look now and then takes less time than to count each loop's steps.
     let some = (draft / 6).max(1);
@@ -346,8 +346,10 @@ fn until_worth_it(
         all += ran;
         here = if outer == before { here + ran } else { 0 };
         let size = end - outer;
-        let worth = if first {
-            u64::from(draft) * (size / 512).max(1) as u64
+        let times = size / large.max(1);
+        let worth = if first || times > 1 {
+            let more = (size / 512).max(1) as u64 * times.max(1) as u64;
+            u64::from(draft).saturating_mul(more)
         } else {
             0
         };
@@ -1365,6 +1367,33 @@ mod tests {
             .unwrap();
             assert_eq!(steps, Some(0..first_end));
             assert_eq!(samples, draft.div_ceil((draft / 6).max(1)).max(1));
+        }
+    }
+
+    #[test]
+    fn a_very_large_loop_has_to_run_more_steps_before_its_draft() {
+        let mut program = Program::parse(b"[.-][.>+<.>+<.>+<]").unwrap();
+        let first = 0..program.last(0) + 1;
+        let second = first.end..program.last(first.end) + 1;
+        program.patience.draft = 6;
+        let mut samples = |large, steps: &Range<usize>, outer| {
+            program.patience.large = large;
+            let mut samples = 0;
+            let found = until_worth_it(&program, &mut Place::default(), outer, &mut |place| {
+                samples += 1;
+                let step = steps.start + 1;
+                Ok(Place { step, ..place })
+            });
+            assert_eq!(found.unwrap(), Some(steps.clone()));
+            samples
+        };
+        // Each sample is one step.
+        for (steps, outer, usual) in [(&first, 0, 6), (&second, first.end, 1)] {
+            let size = steps.len();
+            assert_eq!(samples(usize::MAX, steps, outer), usual);
+            assert_eq!(samples(size / 2 + 1, steps, outer), usual);
+            assert_eq!(samples(size / 2, steps, outer), 6 * 2);
+            assert_eq!(samples(1, steps, outer), 6 * size as u32);
         }
     }
 
