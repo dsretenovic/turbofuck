@@ -288,7 +288,7 @@ impl Output for Blocks {
             }
             if cfg!(apple_silicon) {
                 // This Mac looks a function up when it's first called, as
-                // `start.rs` says, and `late` isn't allowed to do that.
+                // `start/mac.rs` says, and `late` isn't allowed to do that.
                 // SAFETY: it's 0 bytes, and there's no file -1.
                 unsafe { write(-1, ptr::null(), 0) };
             }

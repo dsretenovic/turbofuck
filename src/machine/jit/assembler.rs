@@ -352,6 +352,7 @@ impl<'a> Assembler<'a> {
         self.land_at(jump, self.position());
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     pub fn jump_to(&mut self, position: usize) {
         let jump = self.jump();
         self.land_at(jump, position);

@@ -197,6 +197,7 @@ pub fn help() -> StyledStr {
 ///
 /// This is the only thing turbofuck reads without clap. Don't add to it:
 /// whatever isn't plainly a file goes to clap, the names of commands included.
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 pub fn is_only_a_file(argument: &OsStr) -> bool {
     let is_option = argument.as_encoded_bytes().starts_with(b"-") && argument != "-";
     let is_command = COMMANDS.iter().any(|&command| argument == command);

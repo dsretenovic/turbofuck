@@ -202,10 +202,12 @@ impl Memory {
     /// A part that's free again. Its whole list is away for a moment, so another
     /// thread can't take the same part.
     fn reuse(&self, layout: Layout) -> Option<*mut u8> {
-        let list = self.list(size(layout))?;
-        if layout.align() > SMALLEST || list.load(Ordering::Relaxed).is_null() {
+        if layout.align() > SMALLEST {
             return None;
         }
+        let list = self.list(size(layout))?;
+        // To look at it first would make Linux provide the same page twice: only
+        // writing to one takes a page that nobody else has.
         let part = list.swap(ptr::null_mut(), Ordering::Acquire);
         if part.is_null() {
             return None;
@@ -255,6 +257,7 @@ unsafe impl GlobalAlloc for Memory {
             .unwrap_or_else(|| unsafe { System.alloc(layout) })
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         if is_apart(layout) {
             return piece::new(layout.size());
@@ -269,6 +272,7 @@ unsafe impl GlobalAlloc for Memory {
         part
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn dealloc(&self, part: *mut u8, layout: Layout) {
         unsafe {
             if is_apart(layout) {
@@ -281,6 +285,7 @@ unsafe impl GlobalAlloc for Memory {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn realloc(&self, part: *mut u8, layout: Layout, new: usize) -> *mut u8 {
         unsafe {
             let after = Layout::from_size_align_unchecked(new, layout.align());

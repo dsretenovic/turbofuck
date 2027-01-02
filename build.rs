@@ -36,17 +36,14 @@ fn main() {
         // look it up right away instead of getting ready to do so later.
         println!("cargo::rustc-link-arg-bins=-Wl,-bind_at_load");
     }
-    if os == "linux" && known && target("ENV") == "gnu" && carries_its_libraries() {
+    if os == "linux" && known && target("ENV") == "gnu" && is_complete() {
         println!("cargo::rustc-cfg=static_linux");
-        // Calls of these go to functions of turbofuck, see `start` and `bytes`.
+        // Then `start` comes before the C library, and has its own version of each
+        // function that every program needs.
+        println!("cargo::rustc-link-arg-bins=-Wl,--entry=start_turbofuck");
         for name in [
-            "__libc_start_main",
-            "memcpy",
-            "memmove",
-            "memset",
-            "memcmp",
-            "bcmp",
-            "strlen",
+            "bcmp", "madvise", "memcmp", "memcpy", "memmove", "memset", "mmap", "munmap", "open",
+            "read", "strlen", "write",
         ] {
             println!("cargo::rustc-link-arg-bins=-Wl,--wrap={name}");
         }
@@ -68,9 +65,12 @@ fn main() {
     }
 }
 
-/// Whether turbofuck is linked without any shared libraries, as
-/// `.cargo/config.toml` asks for.
-fn carries_its_libraries() -> bool {
+/// Whether turbofuck's file is all there is to it, and every address in it is the
+/// final one. That's what `.cargo/config.toml` asks for, but a build can have other
+/// flags.
+fn is_complete() -> bool {
     let features = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+    let flags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
     features.split(',').any(|feature| feature == "crt-static")
+        && flags.contains("relocation-model=static")
 }

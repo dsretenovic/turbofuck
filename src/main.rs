@@ -153,6 +153,7 @@ fn open(file: &Path) -> io::Result<File> {
 
 /// Reads a file like [`std::fs::read`], but doesn't ask for its length first or
 /// close it afterwards. Most programs fit in one read.
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 fn read(file: &Path) -> io::Result<Vec<u8>> {
     let mut file = ManuallyDrop::new(open(file)?);
     let mut source = vec![0; 1 << 16];
