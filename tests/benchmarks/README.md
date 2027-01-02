@@ -23,7 +23,7 @@ Measured at [`0abcb1a`](https://github.com/dsretenovic/turbofuck/commit/0abcb1ae
 
 **Lowest median** counts strict wins on the measured inputs. The next five columns partition all programs. For standard and heavy programs, a lower median counts as ahead. For short programs, differences within 2% of the fastest rival's median are **close**, whichever median was lower. An exact tie has its own column. A program with **no rival** passed all turbofuck checks but had no valid competing time. It earns no win.
 
-The two goals are to lead on every program with the JIT enabled and on every program with it disabled. The standard and heavy programs matter most. A short program spends nearly all of its time starting up, so a close result is good enough there. The JIT runs on little-endian 64-bit ARM on macOS and Linux. The timings here cover one Apple silicon machine and the configurations below. Other processors and operating systems still need independent measurements.
+The two goals are to lead on every program with the JIT enabled and on every program with it disabled. The standard and heavy programs matter most. A short program spends nearly all of its time starting up, so a close result is good enough there. The JIT runs on 64-bit ARM, Intel and AMD processors. The timings here cover one Apple silicon machine and the configurations below. Other processors and operating systems still need independent measurements.
 
 ## Standard results
 

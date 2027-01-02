@@ -1,6 +1,8 @@
 //! Searches that look at many bytes at once.
 
 use super::{far, near};
+#[cfg(jit)]
+use crate::machine::jit::native;
 
 /// Looks at many bytes at a time, if the stride isn't too long.
 #[inline]
@@ -73,11 +75,9 @@ unsafe fn find<const STRIDE: usize, const LEFTWARD: bool>(
 }
 
 /// The function that goes on to the next 0 by this many bytes at a time, if that's
-/// faster than to look at one after the other. It gets the address of the first
-/// byte to look at and returns the one of the 0. That has to be there, with
-/// another 63 bytes after it.
+/// faster than to look at one after the other.
 #[cfg(jit)]
-pub(crate) fn find_0(by: i32) -> Option<unsafe extern "C" fn(*const u8) -> *const u8> {
+pub(crate) fn find_0(by: i32) -> Option<Find0> {
     macro_rules! strides {
         ($($stride:literal)*) => {
             match (by.unsigned_abs(), by < 0) {
@@ -90,11 +90,18 @@ pub(crate) fn find_0(by: i32) -> Option<unsafe extern "C" fn(*const u8) -> *cons
     strides!(1 2 3 4 5 6 7)
 }
 
+/// Gets the address of the first byte to look at and returns the one of the 0. That
+/// has to be there, with another 63 bytes after it.
 #[cfg(jit)]
-unsafe extern "C" fn next_0<const STRIDE: usize, const LEFTWARD: bool>(at: *const u8) -> *const u8 {
-    // SAFETY: the search ends at the 0.
-    let (Ok(at) | Err(at)) = unsafe { Turn::<STRIDE>::find::<LEFTWARD, true>(at, 0, 0) };
-    at
+type Find0 = native!(unsafe fn(*const u8) -> *const u8);
+
+#[cfg(jit)]
+native! {
+    unsafe fn next_0<const STRIDE: usize, const LEFTWARD: bool>(at: *const u8) -> *const u8 {
+        // SAFETY: the search ends at the 0.
+        let (Ok(at) | Err(at)) = unsafe { Turn::<STRIDE>::find::<LEFTWARD, true>(at, 0, 0) };
+        at
+    }
 }
 
 /// How many bytes are compared at once.

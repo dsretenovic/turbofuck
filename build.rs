@@ -16,7 +16,7 @@ fn main() {
     // registers.
     let supported = match arch.as_str() {
         "aarch64" => os == "macos" || os == "linux",
-        "x86_64" => os == "linux",
+        "x86_64" => os == "macos" || os == "linux" || os == "windows",
         _ => false,
     } && target("ENDIAN") == "little"
         && target("POINTER_WIDTH") == "64";

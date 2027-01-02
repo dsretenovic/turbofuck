@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicPtr;
 use std::sync::atomic::Ordering::{Acquire, Release};
 use std::{ptr, slice};
 
-use super::assembler::{Patch, Unit, renew};
+use super::assembler::{Patch, Unit};
 
 /// The block of a program that has ended, for the next one. To give it back takes
 /// the system longer than many programs run, and most often it's the last one.
@@ -13,7 +13,6 @@ static LEFT: AtomicPtr<u8> = AtomicPtr::new(ptr::null_mut());
 
 /// One block that fills up from start to end.
 pub struct Memory {
-    /// Where the code runs. To write it, see [`system::write`].
     start: *mut u8,
     used: usize,
 }
@@ -58,10 +57,8 @@ impl Memory {
         let place = self.place(address);
         // SAFETY: there's code at this place, so there's memory.
         unsafe {
-            system::write(place, |place| {
-                place.cast::<Patch>().write_unaligned(patch);
-            });
-            renew(place, size_of::<Patch>());
+            system::write(|| place.cast::<Patch>().write_unaligned(patch));
+            system::renew(place, size_of::<Patch>());
         }
     }
 
@@ -80,11 +77,10 @@ impl Memory {
         // SAFETY: all of this is in the block, and nobody else knows of it yet.
         unsafe {
             let place = self.start.add(self.used);
-            let (count, result) = system::write(place, |place| {
-                write(slice::from_raw_parts_mut(place.cast(), left))
-            })?;
+            let room = slice::from_raw_parts_mut(place.cast(), left);
+            let (count, result) = system::write(|| write(room))?;
             let size = count * size_of::<Unit>();
-            renew(place, size);
+            system::renew(place, size);
             self.used = (self.used + size)
                 .next_multiple_of(Self::ALIGNMENT)
                 .min(Self::SIZE);
@@ -104,12 +100,15 @@ impl Drop for Memory {
     }
 }
 
-/// On a Mac, memory for a JIT can be both written and run. With Apple silicon each
-/// thread has to choose one of them for all of it.
-#[cfg(target_os = "macos")]
+/// On macOS and Linux, memory can be both written and run if it's asked for like
+/// that. With Apple silicon each thread has to choose one of them for all of it.
+#[cfg(unix)]
 mod system {
     use std::ffi::{c_int, c_void};
     use std::ptr;
+
+    #[cfg(target_os = "linux")]
+    pub(super) use super::super::assembler::renew;
 
     unsafe extern "C" {
         fn mmap(
@@ -121,6 +120,10 @@ mod system {
             offset: i64,
         ) -> *mut c_void;
         fn munmap(at: *mut c_void, size: usize) -> c_int;
+        #[cfg(target_os = "linux")]
+        fn madvise(at: *mut c_void, size: usize, advice: c_int) -> c_int;
+        #[cfg(target_os = "macos")]
+        fn sys_icache_invalidate(start: *mut c_void, size: usize);
         #[cfg(apple_silicon)]
         fn pthread_jit_write_protect_np(protected: c_int);
     }
@@ -129,12 +132,26 @@ mod system {
     pub fn reserve(size: usize) -> Option<*mut u8> {
         // PROT_READ, PROT_WRITE and PROT_EXEC.
         let protection = 1 | 2 | 4;
-        // MAP_PRIVATE, MAP_ANON and MAP_JIT.
-        let flags = 0x2 | 0x1000 | 0x800;
+        // MAP_PRIVATE, MAP_ANON and MAP_JIT, or MAP_PRIVATE and MAP_ANONYMOUS.
+        let flags = if cfg!(target_os = "macos") {
+            0x2 | 0x1000 | 0x800
+        } else {
+            0x2 | 0x20
+        };
         // SAFETY: that changes no other memory.
         let start = unsafe { mmap(ptr::null_mut(), size, protection, flags, -1, 0) };
         // MAP_FAILED is the last address.
-        (start.addr() != usize::MAX).then_some(start.cast())
+        if start.addr() == usize::MAX {
+            return None;
+        }
+        // MADV_NOHUGEPAGE: otherwise Linux can provide 2 MB for the first piece of
+        // code, and clearing them takes longer than many programs run.
+        // SAFETY: that's the block.
+        #[cfg(target_os = "linux")]
+        unsafe {
+            madvise(start, size, 15);
+        }
+        Some(start.cast())
     }
 
     /// Gives a block back.
@@ -147,18 +164,14 @@ mod system {
         unsafe { munmap(start.cast(), size) };
     }
 
-    /// Lets a function write code that runs at this place. It may not run any.
-    ///
-    /// # Safety
-    ///
-    /// The place has to be in a block.
-    pub unsafe fn write<T>(place: *mut u8, write: impl FnOnce(*mut u8) -> T) -> T {
+    /// Lets a function write to a block. It may not run any code there.
+    pub fn write<T>(write: impl FnOnce() -> T) -> T {
         // SAFETY: this thread only runs code again after that.
         #[cfg(apple_silicon)]
         unsafe {
             pthread_jit_write_protect_np(0);
         }
-        let result = write(place);
+        let result = write();
         // SAFETY: nobody writes any more.
         #[cfg(apple_silicon)]
         unsafe {
@@ -166,75 +179,37 @@ mod system {
         }
         result
     }
+
+    /// Makes the processor read this code again.
+    ///
+    /// # Safety
+    ///
+    /// It has to be in a block.
+    #[cfg(target_os = "macos")]
+    pub unsafe fn renew(start: *mut u8, size: usize) {
+        // SAFETY: that only makes the processor forget what's in its caches.
+        unsafe { sys_icache_invalidate(start.cast(), size) }
+    }
 }
 
-/// On Linux, a block has the same memory twice: code is written in the first half
-/// and runs in the second one. So nothing has to change while a program runs, and
-/// that takes far less time than to change what can be done with a page.
-#[cfg(target_os = "linux")]
+#[cfg(windows)]
 mod system {
-    use std::ffi::{c_int, c_long, c_uint, c_void};
+    use std::ffi::c_void;
     use std::ptr;
 
-    use super::Memory;
-
-    unsafe extern "C" {
-        fn syscall(number: c_long, ...) -> c_long;
-        fn ftruncate(file: c_int, size: i64) -> c_int;
-        fn close(file: c_int) -> c_int;
-        fn mmap(
-            at: *mut c_void,
-            size: usize,
-            protection: c_int,
-            flags: c_int,
-            file: c_int,
-            offset: i64,
-        ) -> *mut c_void;
-        fn munmap(at: *mut c_void, size: usize) -> c_int;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualAlloc(at: *mut c_void, size: usize, kind: u32, protection: u32) -> *mut c_void;
+        fn VirtualFree(start: *mut c_void, size: usize, kind: u32) -> i32;
+        fn FlushInstructionCache(process: *mut c_void, start: *const c_void, size: usize) -> i32;
     }
 
-    /// `memfd_create`, which makes a file that's only in memory. Older versions of
-    /// the C library don't have a function for it.
-    const CREATE: c_long = if cfg!(target_arch = "x86_64") {
-        319
-    } else {
-        279
-    };
-    const READ: c_int = 1;
-    const WRITE: c_int = 2;
-    const RUN: c_int = 4;
-    const SHARED: c_int = 1;
-    const FIXED: c_int = 0x10;
-
-    /// Asks for a new block, and returns its second half.
+    /// Asks for a new block.
     pub fn reserve(size: usize) -> Option<*mut u8> {
-        // SAFETY: this changes no other memory. The second call of mmap replaces
-        // what the first one has just provided, and that isn't used before.
-        unsafe {
-            // MFD_CLOEXEC
-            let file = syscall(CREATE, c"turbofuck".as_ptr(), 1 as c_uint) as c_int;
-            if file < 0 {
-                return None;
-            }
-            let map = |at, size, protection, flags| {
-                let start = mmap(at, size, protection, SHARED | flags, file, 0);
-                // MAP_FAILED is the last address.
-                (start.addr() != usize::MAX).then_some(start)
-            };
-            let code = (ftruncate(file, size as i64) == 0)
-                .then(|| map(ptr::null_mut(), 2 * size, READ | WRITE, 0))
-                .flatten()
-                .and_then(|start| {
-                    let code = map(start.byte_add(size), size, READ | RUN, FIXED);
-                    if code.is_none() {
-                        munmap(start, 2 * size);
-                    }
-                    code
-                });
-            // Its memory stays for as long as it's mapped.
-            close(file);
-            code.map(|code| code.cast())
-        }
+        // MEM_COMMIT and MEM_RESERVE, then PAGE_EXECUTE_READWRITE.
+        // SAFETY: that changes no other memory.
+        let start = unsafe { VirtualAlloc(ptr::null_mut(), size, 0x1000 | 0x2000, 0x40) };
+        (!start.is_null()).then_some(start.cast())
     }
 
     /// Gives a block back.
@@ -242,19 +217,27 @@ mod system {
     /// # Safety
     ///
     /// It has to be from [`reserve`], and nobody may use it any more.
-    pub unsafe fn release(code: *mut u8, size: usize) {
+    pub unsafe fn release(start: *mut u8, _: usize) {
+        // MEM_RELEASE, which is for the whole block.
         // SAFETY: see above.
-        unsafe { munmap(code.sub(size).cast(), 2 * size) };
+        unsafe { VirtualFree(start.cast(), 0, 0x8000) };
     }
 
-    /// Lets a function write code that runs at this place.
+    /// Lets a function write to a block.
+    pub fn write<T>(write: impl FnOnce() -> T) -> T {
+        write()
+    }
+
+    /// Makes the processor read this code again.
     ///
     /// # Safety
     ///
-    /// The place has to be in a block.
-    pub unsafe fn write<T>(place: *mut u8, write: impl FnOnce(*mut u8) -> T) -> T {
-        // SAFETY: that's the same place in the first half.
-        write(unsafe { place.sub(Memory::SIZE) })
+    /// It has to be in a block.
+    pub unsafe fn renew(start: *mut u8, size: usize) {
+        // The last address stands for this process.
+        let process = ptr::without_provenance_mut(usize::MAX);
+        // SAFETY: that only makes the processor forget what it has read.
+        unsafe { FlushInstructionCache(process, start.cast(), size) };
     }
 }
 

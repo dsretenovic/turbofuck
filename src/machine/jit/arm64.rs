@@ -796,26 +796,18 @@ pub fn shorten(code: &mut [Unit], _: Vec<(Jump, usize)>) -> usize {
     code.len()
 }
 
-/// Makes the processor read this code again.
+/// Makes the processor read this code again. Other systems have a function for that.
 ///
 /// # Safety
 ///
 /// The code has to be in memory that can be read.
+#[cfg(target_os = "linux")]
 pub unsafe fn renew(start: *mut u8, size: usize) {
-    #[cfg(target_os = "macos")]
-    {
-        unsafe extern "C" {
-            fn sys_icache_invalidate(start: *mut std::ffi::c_void, size: usize);
-        }
-        // SAFETY: that only makes the processor forget what's in its caches.
-        unsafe { sys_icache_invalidate(start.cast(), size) }
-    }
-    #[cfg(target_os = "linux")]
+    use std::arch::asm;
+
     // SAFETY: these instructions only write what's in the caches back to memory
     // and forget it.
     unsafe {
-        use std::arch::asm;
-
         let sizes: usize;
         asm!("mrs {}, ctr_el0", out(reg) sizes);
         let end = start.addr() + size;
