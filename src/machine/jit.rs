@@ -5,8 +5,7 @@
 //! tape, it leaves, and the original steps go on from there. If it often leaves
 //! for a loop that's new, it's compiled again with that one.
 
-#[path = "jit/arm64.rs"]
-mod arch;
+mod assembler;
 mod compiler;
 mod draft;
 mod memory;
@@ -15,7 +14,7 @@ mod path;
 use std::mem::offset_of;
 use std::ops::Range;
 
-use arch::{Assembler, Round};
+use assembler::{Assembler, Round, Unit};
 use compiler::{Compiler, Exit, Functions};
 use draft::{Inside, Loop};
 use memory::Memory;
@@ -193,7 +192,7 @@ pub struct Draft {
 }
 
 /// How often a loop has gone around.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Count {
     /// Until its counter was set for the last time.
     before: u64,
@@ -243,15 +242,9 @@ impl Draft {
             }
         }
         for (index, steps) in steps.into_iter().enumerate() {
-            let rounds = new.worth(index, shared.program) / steps + 1;
-            let set = rounds.min(i32::MAX as u64) as i32;
-            new.counts.push(Count {
-                before: 0,
-                set,
-                linked: None,
-                pointer: None,
-            });
-            new.counters.push(set);
+            new.counts.push(Count::default());
+            new.counters.push(0);
+            new.set_counter(index, new.worth(index, shared.program) / steps + 1);
         }
         // Nothing counts with this one.
         new.counters.push(0);
@@ -477,21 +470,25 @@ impl Draft {
             return false;
         };
         let place = |step: usize| self.places[step - self.steps.start].at as usize;
-        let round = place(nest.start + 1);
-        let address = self.code + size_of::<u32>() * round;
+        let start = place(nest.start + 1);
+        let address = self.address(start);
         let round = Round {
-            start: round,
-            // SAFETY: the code is still there.
-            first: unsafe { *(address as *const u32) },
+            start,
+            first: memory.read(address),
             after: place(nest.end + 1),
         };
-        let start = (memory.next() - self.code) / size_of::<u32>();
+        let call = (memory.next() - self.code) / size_of::<Unit>();
         let added = memory.add(|room| {
-            let mut code = Assembler::after(scale::<C>(), start, room);
-            let jump = code.call_at_round(nest.id as u32, self.round, round);
-            Some((code.count()?, jump))
+            let mut code = Assembler::after(scale::<C>(), call, room);
+            code.call_at_round(nest.id as u32, self.round, round);
+            Some((code.count()?, ()))
         });
-        added.is_some_and(|(_, jump)| memory.replace(address, jump))
+        added.is_some() && memory.replace(address, Assembler::jump_between(start, call))
+    }
+
+    /// Where the code at this position is.
+    fn address(&self, position: usize) -> usize {
+        self.code + position * size_of::<Unit>()
     }
 
     /// Goes on from a place until that's not possible any more.
@@ -522,7 +519,7 @@ impl Draft {
         let end = unsafe {
             let code = std::mem::transmute::<usize, DraftCode<C>>(self.code);
             let (first, end) = (cells, cells.add(len - self.last));
-            let entry = self.code + size_of::<u32>() * entry.at as usize;
+            let entry = self.address(entry.at as usize);
             let room = shared.io.room;
             let counters = self.counters.as_mut_ptr();
             let index = self
