@@ -753,7 +753,7 @@ fn move_along(items: &mut Vec<(Kind, Item)>, shift: i32) {
 /// Digits are often counted with `[->+<[->+<[->+<[...]]]]`, where each level
 /// counts one down and adds the same to other cells. Joins a level with those
 /// inside it.
-fn join_ladder(items: &mut Vec<(Kind, Item)>, nests: &[Nest]) {
+fn join_ladder(items: &mut Vec<(Kind, Item)>, window: Window, nests: &[Nest]) {
     let Some(((Kind::Loop, down), adds)) = items.split_last() else {
         return;
     };
@@ -764,6 +764,12 @@ fn join_ladder(items: &mut Vec<(Kind, Item)>, nests: &[Nest]) {
         return;
     }
     let nest = &nests[down.index as usize];
+    // Each level can also go to cells that it doesn't change, as in `[-[-[...]<>]]`.
+    // They have to be on the tape, but only if the value gets that far.
+    let same = (nest.window.left, nest.window.span) == (window.left, window.span);
+    if !same || down.window.span > 0 {
+        return;
+    }
     let inner: Vec<_> = nest.items().collect();
     let others = adds.iter().filter(|(_, item)| item.to != 0);
     // The inner level is either a ladder already or its last level.
@@ -782,7 +788,7 @@ fn join_ladder(items: &mut Vec<(Kind, Item)>, nests: &[Nest]) {
         None => {
             let ends = matches!(
                 inner.get(adds.len()),
-                Some((Kind::Loop | Kind::Leave, item)) if item.to == 0
+                Some((Kind::Loop | Kind::Leave, item)) if item.to == 0 && item.window.span == 0
             );
             if nest.shift != 0 || inner.len() != adds.len() + 1 || !ends {
                 return;
@@ -1107,7 +1113,7 @@ impl Nest {
         };
         let combined = shift == 0 && combine_rounds(&mut b.items);
         if shift == 0 {
-            join_ladder(&mut b.items, nests);
+            join_ladder(&mut b.items, b.first, nests);
         }
         if b.items.len() > ITEMS || leaves_at_once(&b.items) {
             return None;
@@ -1523,6 +1529,19 @@ mod tests {
         let nest = nest("[->+<[->+<[->+<[->+<[-[>]]]]]]");
         assert_eq!(nest.kinds[..2], [Kind::Rungs, Kind::Down]);
         assert_eq!(nest.items[1].plus, 4);
+        // A level that goes elsewhere isn't a part of it.
+        for (source, levels) in [
+            ("[->+<[->+<[->+<[-[>]]]]]", 3),
+            ("[->+<[->+<[->+<[-[>]]<>]]]", 2),
+            ("[->+<[->+<[->+<[-[>]]]<>]]", 0),
+            ("[->+<[->+<[->+<[-[>]]]]<>]", 0),
+            ("[->+<[->+<<<>>[->+<[-[>]]]]]", 0),
+            ("[->+<<<>>[->+<[->+<[-[>]]]]]", 0),
+        ] {
+            let nest = self::nest(source);
+            let down = nest.items().find(|&(kind, _)| kind == Kind::Down);
+            assert_eq!(down.map_or(0, |(_, item)| item.plus), levels, "{source}");
+        }
     }
 
     #[test]
