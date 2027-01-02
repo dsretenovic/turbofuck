@@ -45,9 +45,11 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   in `native!`, so that it gets its arguments in the same way on all systems.
 - `src/cli.rs` reads the options and draws the help, `src/console.rs` is the
   program's input and output, and `src/update.rs` is `turbofuck update`.
-- What a program prints goes out in blocks, and `src/console/` sees to blocks that
-  don't fill up: with a timer on Linux and macOS, because starting a thread takes
-  longer than many programs run, and with a thread elsewhere.
+- What a program prints goes out in blocks. The program fills them by itself, and
+  `src/console/blocks.rs` writes them. Something has to see to blocks that don't
+  fill up: a timer on Linux and macOS (`timer.rs`), because starting a thread takes
+  longer than many programs run, and a thread elsewhere (`worker.rs`). Unit tests
+  try the thread on every system.
 - A file name on its own skips clap, to start faster. That's a single exception:
   don't extend it, and don't take it as a precedent. clap parses everything else.
 - `src/start/` makes turbofuck start faster. On Macs with Apple silicon, each

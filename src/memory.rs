@@ -244,9 +244,16 @@ impl Memory {
     }
 }
 
+// Whoever needs memory calls a small function that the compiler adds, and that one
+// calls these. It isn't in the section, so each start would need one more page for
+// it. It can be inlined everywhere if it only makes a call, and if what it calls has
+// a name that other crates can see.
+//
 // SAFETY: a part of the block is as large and as aligned as it has to be, and
 // nobody else gets it until it's free. The system answers for the rest.
 unsafe impl GlobalAlloc for Memory {
+    #[inline(never)]
+    #[cfg_attr(sections, unsafe(export_name = "turbofuck_alloc"))]
     #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if is_apart(layout) {
@@ -257,6 +264,8 @@ unsafe impl GlobalAlloc for Memory {
             .unwrap_or_else(|| unsafe { System.alloc(layout) })
     }
 
+    #[inline(never)]
+    #[cfg_attr(sections, unsafe(export_name = "turbofuck_alloc_zeroed"))]
     #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         if is_apart(layout) {
@@ -272,6 +281,8 @@ unsafe impl GlobalAlloc for Memory {
         part
     }
 
+    #[inline(never)]
+    #[cfg_attr(sections, unsafe(export_name = "turbofuck_dealloc"))]
     #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn dealloc(&self, part: *mut u8, layout: Layout) {
         unsafe {
@@ -285,6 +296,8 @@ unsafe impl GlobalAlloc for Memory {
         }
     }
 
+    #[inline(never)]
+    #[cfg_attr(sections, unsafe(export_name = "turbofuck_realloc"))]
     #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn realloc(&self, part: *mut u8, layout: Layout, new: usize) -> *mut u8 {
         unsafe {
