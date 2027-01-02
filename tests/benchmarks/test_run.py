@@ -100,6 +100,23 @@ class RosterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-JIT|without a JIT"):
             run.commands_for(Path("."), baselines=True, mode="JIT")
 
+    def test_x86_64_has_its_own_builds_and_generators(self):
+        commands = run.commands_for(Path("."), mode="x86-64 JIT")
+        self.assertEqual(len(commands), 22)
+        self.assertEqual(commands["turbofuck"], [Path("bin-x86-64/turbofuck")])
+        self.assertEqual(commands["tritium"], [Path("bin-x86-64/tritium"), "-q", "-b", "-z"])
+        self.assertEqual(commands["tritium-j"], [Path("bin-x86-64/tritium"), "-j", "-b", "-z"])
+        self.assertEqual(commands["hpbf-base"], [Path("bin-x86-64/hpbf"), "--base-jit", "--static", "-f"])
+        # These only have code for ARM64.
+        self.assertFalse({"bfzig", "bjit", "brainmuck", "rustfuck"} & commands.keys())
+        digests = {run.build_digest(mode) for mode in run.ROSTERS}
+        self.assertEqual(len(digests), len(run.ROSTERS))
+        for engine, command in commands.items():
+            self.assertEqual(command[0].parts[0], "bin-x86-64")
+            if engine != "turbofuck":
+                self.assertRegex(prepare.SOURCES[run.source_key(engine)][1], r"^[0-9a-f]{40}$")
+                self.assertTrue({engine, run.source_key(engine)} & report.X86_64_BACKENDS.keys())
+
     def test_swapped_build_or_changed_executable_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -107,8 +124,8 @@ class RosterTests(unittest.TestCase):
                 for path, *_ in run.commands_for(root, mode=mode).values():
                     path.parent.mkdir(exist_ok=True, parents=True)
                     path.write_bytes(mode.encode())
-                if mode == "JIT":
-                    (root / "bin-jit/brainfly/Brainfly.dll").touch()
+                if mode != "non-JIT":
+                    (run.binary_dir(root, mode) / "brainfly/Brainfly.dll").touch()
                 run.record_build(root, mode, "a" * 40)
                 self.assertEqual(run.built_revision(root, mode), "a" * 40)
             (root / "bin/build.json").write_bytes((root / "bin-jit/build.json").read_bytes())
@@ -149,7 +166,7 @@ class OutputTests(unittest.TestCase):
                 self.assertTrue(run.need_close_fds())
 
     def test_timed_orders_balance_positions_and_predecessors(self):
-        for size in (1, 2, 5, 10, len(run.NON_JIT), len(run.JIT)):
+        for size in (1, 2, 5, 10, *map(len, run.ROSTERS.values())):
             names = list(range(size))
             repetitions = 2 if size % 2 else 1
             positions, pairs = Counter(), Counter()
@@ -306,11 +323,10 @@ class ReportTests(unittest.TestCase):
             if path.suffix == ".svg":
                 ET.fromstring(content)
             self.assertEqual(path.read_text(encoding="utf-8"), content, f"run report.py to refresh {path.name}")
-        for mode in run.ROSTERS:
-            page = files[run.HERE / f"{mode.upper()}.md"]
+        for page in report.PAGES:
             for suite in report.SUITES:
-                suffix = report.suffix(mode, suite)
-                self.assertIn(f"(results{suffix}.csv)", page)
+                suffix = report.suffix(page, suite)
+                self.assertIn(f"(results{suffix}.csv)", files[run.HERE / f"{page}.md"])
                 names = [report.LABELS.get(c["program"], c["program"]) for c in run.cases(suite)]
                 for theme in report.chart.THEMES:
                     path = run.HERE / f"chart{suffix}-{theme}.svg"
@@ -320,10 +336,13 @@ class ReportTests(unittest.TestCase):
 
     def test_host_and_revision_must_match_across_suites(self):
         first = report.Results({}, "a" * 40, "Arm", "2026-12-25", 5, 0)
+        count = len(report.PAGES) * len(report.SUITES)
         for other in [first._replace(host="Intel"), first._replace(revision="c" * 40)]:
-            with patch.object(report, "read_results", side_effect=[first] * 5 + [other]):
-                with self.assertRaisesRegex(ValueError, "same turbofuck revision and machine"):
-                    report.outputs()
+            for i in range(count):
+                results = [first] * i + [other] + [first] * (count - i - 1)
+                with patch.object(report, "read_results", side_effect=results):
+                    with self.assertRaisesRegex(ValueError, "same turbofuck revision and machine"):
+                        report.outputs()
 
     def test_choose_rival_per_row_and_ignore_failures(self):
         rows = report.best_rivals({

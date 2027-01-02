@@ -32,3 +32,6 @@ rodrigodd,rodrigodd/bf-compiler,38467e4f6954b294d3aae70fd69514b53a7cce0a
 bf-jit-rs,soirihiroka/bf-jit-rs,ab2dd832b4417fada795f2d190ae63e75e1d4c6c
 rustfuck,john-h-k/rustfuck,562a25371c187f2f39d11479504a64100e0a8c06
 brainfly,hez2010/Brainfly,2e1d1b56725dd69b2278ee4566ee2dacfca5d348
+beefit,rmmh/beefit,7fed105dac4e56a0f14faf2e1dbab85405b7e840
+nomi-san,nomi-san/brainfuck_jit,a2959e49a840ceadc115f590c07a9345b9cff404
+nugine,Nugine/bfjit,8c894867295a6fd16108a85db8e4b58a231ea7cc

@@ -57,10 +57,37 @@ JIT = {
     "hpbf-O5": ["--llvm-jit", "-O5", "-f"],
     "cranefack-O3": ["run", "-j", "-O", "3"],
 }
-ROSTERS = {"non-JIT": NON_JIT, "JIT": JIT}
-BINARIES = {"brainfly": "brainfly/Brainfly", "hpbf-O1": "hpbf", "hpbf-O5": "hpbf",
-            "cranefack-O3": "cranefack"}
-SOURCE_KEYS = {"tritium": "rdebath", "bf2run": "rdebath", "lukad-rbf": "lukad"}
+# The JIT rivals with code for Intel and AMD processors, on Linux. There, Tritium
+# and hpbf also have code generators of their own.
+X86_64 = {
+    "turbofuck": [],
+    "tritium": ["-q", "-b", "-z"],
+    "tritium-j": ["-j", "-b", "-z"],
+    "hpbf": ["--llvm-jit", "--static", "-f"],
+    "hpbf-base": ["--base-jit", "--static", "-f"],
+    "lukad-rbf": [],
+    "brainzag": ["-jo"],
+    "easyaspi": ["-O2"],
+    "t3tra": [],
+    "chenzhuoyu": ["-j"],
+    "fucker": [],
+    "cranefack": ["run", "-j"],
+    "rbfj": [],
+    "rodrigodd": [],
+    "bf-jit-rs": ["-m", "jit", "-i"],
+    "brainfly": ["run", "65536"],
+    "beefit": [],
+    "nomi-san": [],
+    "nugine": ["-o"],
+    "hpbf-O1": ["--llvm-jit", "-O1", "-f"],
+    "hpbf-O5": ["--llvm-jit", "-O5", "-f"],
+    "cranefack-O3": ["run", "-j", "-O", "3"],
+}
+ROSTERS = {"non-JIT": NON_JIT, "JIT": JIT, "x86-64 JIT": X86_64}
+DIRECTORIES = {"non-JIT": "bin", "JIT": "bin-jit", "x86-64 JIT": "bin-x86-64"}
+BINARIES = {"brainfly": "brainfly/Brainfly", "hpbf-base": "hpbf", "hpbf-O1": "hpbf", "hpbf-O5": "hpbf",
+            "cranefack-O3": "cranefack", "tritium-j": "tritium"}
+SOURCE_KEYS = {"tritium": "rdebath", "tritium-j": "rdebath", "bf2run": "rdebath", "lukad-rbf": "lukad"}
 TIMEOUT = 10
 # Short programs take milliseconds in some engines and seconds in others.
 # Use more samples where process startup noise can decide the result.
@@ -97,9 +124,11 @@ def source_key(engine):
 
 
 def build_digest(mode):
-    files = [HERE / "build.sh"]
+    files = [HERE / "build-x86-64.sh" if mode == "x86-64 JIT" else HERE / "build.sh"]
     if mode == "JIT":
-        files.extend([HERE / "build-jit.sh", HERE / "jit_tools.py", *sorted((HERE / "locks").glob("*.lock"))])
+        files.extend([HERE / "build-jit.sh", HERE / "jit_tools.py"])
+    if mode != "non-JIT":
+        files.extend(sorted((HERE / "locks").glob("*.lock")))
     keys = {source_key(k) for k in ROSTERS[mode] if k != "turbofuck"}
     with (HERE / "sources.csv").open(newline="") as file:
         pins = [row for row in csv.DictReader(file) if row["key"] in keys]
@@ -112,6 +141,11 @@ def checked(path, digest):
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"Unexpected content in {path}")
     return data
+
+
+def is_ranked(name):
+    """Whether it's turbofuck or a rival, and not one of the historical baselines."""
+    return any(name in roster for roster in ROSTERS.values())
 
 
 def need_close_fds():
@@ -176,7 +210,7 @@ def measure(name, command, program, data, expected, cap=None):
             if status != "match":
                 return status, None
         else:
-            timeout = TIMEOUT if name in NON_JIT or name in JIT else 120
+            timeout = TIMEOUT if is_ranked(name) else 120
             close_fds = need_close_fds()
             start = time.perf_counter_ns()
             result = subprocess.run(args, input=data, capture_output=True, timeout=timeout, close_fds=close_fds)
@@ -239,7 +273,7 @@ def compare(program, data, expected, commands, rounds, cap=None, *, short=False)
                 continue
             status, elapsed = measure(name, commands[name], program, data, expected, cap)
             if status != "match":
-                if name == "turbofuck" or (name not in NON_JIT and name not in JIT):
+                if name == "turbofuck" or not is_ranked(name):
                     raise RuntimeError(f"{name} failed on {program.name} ({status})")
                 print(f"  {name} on {program.name} ({status})", file=sys.stderr)
                 failures[name] = status
@@ -254,7 +288,7 @@ def compare(program, data, expected, commands, rounds, cap=None, *, short=False)
 
 
 def binary_dir(root, mode):
-    return root / ("bin-jit" if mode == "JIT" else "bin")
+    return root / DIRECTORIES[mode]
 
 
 def commands_for(root, baselines=False, mode="non-JIT"):
@@ -277,7 +311,7 @@ def commands_for(root, baselines=False, mode="non-JIT"):
 def build_info(root, mode):
     """Catch stale builds and accidental swaps between the two sets of binaries."""
     paths = {command[0] for command in commands_for(root, mode=mode).values()}
-    if mode == "JIT":
+    if "brainfly" in ROSTERS[mode]:
         paths.add(binary_dir(root, mode) / "brainfly/Brainfly.dll")
     return {"mode": mode, "build": build_digest(mode),
             "binaries": {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -298,14 +332,24 @@ def built_revision(root, mode):
     return revision
 
 
+def add_modes(parser):
+    """Adds an option for each mode but the one without a JIT."""
+    parser.set_defaults(mode="non-JIT")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--jit", dest="mode", action="store_const", const="JIT",
+                       help="use the JIT builds and rivals for Apple silicon")
+    modes.add_argument("--x86-64", dest="mode", action="store_const", const="x86-64 JIT",
+                       help="use the JIT builds and rivals for Intel and AMD processors")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="directory prepared by build.sh")
+    parser.add_argument("directory", type=Path, help="directory prepared by build.sh or build-x86-64.sh")
     parser.add_argument("--rounds", type=int, default=FIRST_ROUNDS,
                         help="timed passes after warm-up. In the short suite, only medians below "
                              "10 ms continue past five passes")
     parser.add_argument("--suite", choices=["standard", "heavy", "short"], default="standard")
-    parser.add_argument("--jit", action="store_true", help="use the JIT builds and rival commands")
+    add_modes(parser)
     parser.add_argument("--verify", nargs="?", const="", metavar="BINARY",
                         help="check a turbofuck binary once per program without timing rivals")
     parser.add_argument("--host", help="processor and operating system")
@@ -314,9 +358,9 @@ def main():
     if args.rounds < 1:
         parser.error("--rounds must be positive")
     root = args.directory.resolve()
-    mode = "JIT" if args.jit else "non-JIT"
+    mode = args.mode
     verify = args.verify is not None
-    if args.baselines and (verify or args.jit):
+    if args.baselines and (verify or mode != "non-JIT"):
         parser.error("--baselines requires a non-JIT comparison")
     if not verify and not args.host:
         parser.error("supply --host with the processor and operating system")

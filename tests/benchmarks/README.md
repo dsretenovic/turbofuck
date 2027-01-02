@@ -23,7 +23,7 @@ Measured at [`0abcb1a`](https://github.com/dsretenovic/turbofuck/commit/0abcb1ae
 
 **Lowest median** counts strict wins on the measured inputs. The next five columns partition all programs. For standard and heavy programs, a lower median counts as ahead. For short programs, differences within 2% of the fastest rival's median are **close**, whichever median was lower. An exact tie has its own column. A program with **no rival** passed all turbofuck checks but had no valid competing time. It earns no win.
 
-The two goals are to lead on every program with the JIT enabled and on every program with it disabled. The standard and heavy programs matter most. A short program spends nearly all of its time starting up, so a close result is good enough there. The JIT runs on 64-bit ARM, Intel and AMD processors. The timings here cover one Apple silicon machine and the configurations below. Other processors and operating systems still need independent measurements.
+The two goals are to lead on every program with the JIT enabled and on every program with it disabled. The standard and heavy programs matter most. A short program spends nearly all of its time starting up, so a close result is good enough there. The JIT runs on 64-bit ARM, Intel and AMD processors. The timings cover both modes on one Apple silicon machine, and the JIT on Linux with one AMD and one Intel processor. Other processors and operating systems still need independent measurements.
 
 ## Standard results
 
@@ -53,7 +53,7 @@ Standard programs · 2027-01-01 · 5 timed runs per program after one warm-up
 
 <!-- benchmark:end -->
 
-The full [non-JIT tables](NON-JIT.md) and [JIT tables](JIT.md) cover all three suites. Each includes the nearest rival, individual results for every configuration, failures, charts and raw samples.
+The full [non-JIT tables](NON-JIT.md) and [JIT tables](JIT.md) cover all three suites, and so do those for the JIT on [AMD](AMD.md) and [Intel](INTEL.md) processors. Each includes the nearest rival, individual results for every configuration, failures, charts and raw samples.
 
 ## Programs and inputs
 
@@ -72,9 +72,13 @@ In **non-JIT** runs, turbofuck is built with `--no-default-features`. All entrie
 
 In **JIT** runs, turbofuck is built with `--features=jit`. Both turbofuck builds take just a file name. This keeps startup comparable, since passing any option, including `--no-jit`, loads the full command-line parser. JIT compilation is part of the measured time. Some programs finish before the compiler starts. The roster includes 17 rival projects and three additional settings for hpbf and cranefack. The `lukad-rbf` JIT and slerpyyy's interpreter are different projects. Ahead-of-time compilation is outside both groups.
 
-[build.sh](build.sh) and [build-jit.sh](build-jit.sh) record the build commands. The Rust builds use locked release profiles. bffsree uses its fast configuration, bf-cpp and bfi use native CPU settings, and bropt's optional safety checks are off. Tape sizes and bounds checks vary. bfrs and Brainfly get 65,536 cells. hpbf's `--static` omits bounds checks. turbofuck uses its defaults.
+The **x86-64 JIT** runs do the same on Linux with an AMD and an Intel processor, against 16 projects and five additional settings. bfzig, bjit, brainmuck and rustfuck only have machine code for ARM64, while beefit, nomi-san and nugine only have it for x86-64. Besides GNU lightning and LLVM, Tritium and hpbf have code generators of their own for x86-64. Both take part with each.
 
-The JIT build uses [local lockfiles](locks) for three projects that lack them. It patches copies of those sources to make bf-jit-rs accept its caller's slice on ARM, build rustfuck with stable Rust and make cranefack respect its verbose flag. This keeps unsolicited compiler timings out of cranefack's output. GNU lightning 2.2.3 needs assertions enabled on this platform to mark its code executable.
+[build.sh](build.sh), [build-jit.sh](build-jit.sh) and [build-x86-64.sh](build-x86-64.sh) record the build commands. The Rust builds use locked release profiles. bffsree uses its fast configuration, bf-cpp and bfi use native CPU settings, and bropt's optional safety checks are off. Tape sizes and bounds checks vary. bfrs, Brainfly and nomi-san get 65,536 cells. hpbf's `--static` omits bounds checks. turbofuck uses its defaults.
+
+The JIT builds use [local lockfiles](locks) for three projects that lack them, and patch copies of some sources. Both make cranefack respect its verbose flag, which keeps unsolicited compiler timings out of its output. On Apple silicon, bf-jit-rs also has to accept its caller's slice, and rustfuck has to build with stable Rust. GNU lightning 2.2.3 needs assertions enabled there to mark its code executable.
+
+Three rivals needed a fix to run most programs on x86-64. bf-jit-rs took correct brackets for unmatched ones. fucker left part of a register unset before a call, which crashed with Rust 1.100.0. nomi-san had a tape of 1,024 cells. beefit needs an executable with fixed addresses, so its build asks for one.
 
 <!-- roster:begin -->
 
@@ -130,7 +134,9 @@ Each program gets one warm-up per configuration. The timed passes use a Williams
 
 Every successful configuration gets five timed runs. In the short suite, any configuration with a median below 10 ms over its first five runs gets 246 more, for 251 in total. The first five still count. This gives more precision where startup noise matters most. A dagger (†) in the expanded short tables marks times based on five samples. Blank trailing columns in the raw data correspond to those skipped runs.
 
-The recorded runs used Rust 1.100.0, Apple Clang 21.0.0, Python 3.15.2, CMake 4.5.0, .NET SDK 11.0.100 and .NET runtime 10.0.15. The runner and its children shared the same macOS sandbox with network access disabled and writes limited to the temporary benchmark area and system devices. The Mac ran on battery until near the end of the heavy JIT suite, then on AC power for the heavy non-JIT suite. Compare engines within each run.
+The recorded runs on the Mac used Rust 1.100.0, Apple Clang 21.0.0, Python 3.15.2, CMake 4.5.0, .NET SDK 11.0.100 and .NET runtime 10.0.15. The runner and its children shared the same macOS sandbox with network access disabled and writes limited to the temporary benchmark area and system devices. The Mac ran on battery until near the end of the heavy JIT suite, then on AC power for the heavy non-JIT suite. Compare engines within each run.
+
+The runs on AMD and Intel processors used virtual machines in Azure with nothing else to do, a `Standard_F4as_v7` and a `Standard_D4s_v7` with four virtual processors each. Both had Debian 13 with Linux 6.12.123, Rust 1.100.0, GCC 14.2.0, Clang 19.1.7, LLVM 17.0.6, Python 3.15.3, CMake 3.31.6 and .NET SDK 10.0.405.
 
 ### Output checks
 
@@ -144,7 +150,7 @@ The original 12 expected outputs came from version 1.0.1. The go2bf checks use `
 
 [The parser](../../src/program/parser.rs) turns the source into steps. [The interpreter](../../src/machine.rs) waits until a group of loops runs long enough to justify analysis. It can then select [precompiled routines](../../src/machine/nest.rs) for whole nests of loops. For example, if a countdown empties a cell in its first round and never refills it, the engine can add that cell’s contribution once and multiply the remaining constant additions by the number of rounds. Counter reuses the results of complete rounds when the starting cells match. SelfInt repeatedly searches for zero and can skip cells already known to be nonzero.
 
-[The JIT](../../src/machine/jit.rs) first makes a quick translation of a busy group of steps. It counts loop rounds and spends more time optimizing frequently used loops, including keeping cells in registers and combining rounds that follow the same path. On programs such as Long, an inner loop can keep crossing the same cells. The engine can reuse a complete traversal when the whole input window matches. The original steps remain available for unusual paths, wrapping and exact error locations. [Randomized tests](../random_programs.rs) compare both engines with single-command execution.
+[The JIT](../../src/machine/jit.rs) first makes a quick translation of a busy group of steps. It counts loop rounds and spends more time optimizing frequently used loops, including keeping cells in registers and combining rounds that follow the same path. On programs such as Collatz, the path of a round depends on digits that look random, and the processor often guesses wrong where the code goes on. The JIT then makes one round without jumps that does what each of the frequent paths does. On programs such as Long, an inner loop can keep crossing the same cells. The engine can reuse a complete traversal when the whole input window matches. The original steps remain available for unusual paths, wrapping and exact error locations. [Randomized tests](../random_programs.rs) compare both engines with single-command execution.
 
 ## Run the benchmarks
 
@@ -202,9 +208,33 @@ done
 
 Include the CPU model in `host` when publishing. `--verify` by itself checks the corresponding turbofuck binary in the benchmark directory. For a separate non-JIT historical comparison, `--baselines` adds [naive C](naive.c) and executables named `releases/turbofuck-X.Y.Z` under the benchmark directory. These get a 120-second limit on terminating programs and stay outside the rankings.
 
+### Compare the JIT on Intel and AMD processors
+
+[build-x86-64.sh](build-x86-64.sh) builds turbofuck and its JIT rivals on Linux. Besides Cargo it needs these packages of Debian 13. It downloads and checks Zig 0.11.0, GNU lightning 2.2.3, asmjit and .NET SDK 10.0.405, which stay under the temporary directory.
+
+```sh
+sudo apt-get install build-essential clang cmake curl git libclang-17-dev libgmp-dev libpolly-17-dev \
+    libxml2-dev libzstd-dev llvm-17-dev luajit m4 pkg-config python3 zlib1g-dev
+```
+
+The runner takes `--x86-64` instead of `--jit`. Everything else is as above. The names of the files say which processor the results are from, `results-amd` or `results-intel`.
+
+```sh
+sh tests/benchmarks/build-x86-64.sh "$bench" "$revision"
+python3 -B tests/benchmarks/prepare.py "$bench" --extended
+for suite in standard heavy short; do
+    rounds=5
+    suffix="-$suite"
+    if [ "$suite" = standard ]; then suffix=; fi
+    if [ "$suite" = short ]; then rounds=251; fi
+    python3 -B tests/benchmarks/run.py "$bench" --x86-64 --host "$host" --suite "$suite" \
+        --rounds "$rounds" > "$bench/results-amd$suffix.csv"
+done
+```
+
 ### Repeat close comparisons
 
-After building the measured revision, you can check the closest short programs in a few minutes. [recheck.py](recheck.py) selects every short program that was close, tied or behind in the published run. It repeats turbofuck, all rivals that matched or beat its median and every rival within 3% of the fastest rival. Use `--results` to select cases from your own full short CSV.
+After building the measured revision, you can check the closest short programs in a few minutes. [recheck.py](recheck.py) selects every short program that was close, tied or behind in the published run. It repeats turbofuck, all rivals that matched or beat its median and every rival within 3% of the fastest rival. Use `--results` to select cases from your own full short CSV. With `--x86-64` that's required, because two processors have published runs.
 
 ```sh
 python3 -B tests/benchmarks/recheck.py "$bench" --host "$host" > "$bench/recheck.csv"
@@ -217,7 +247,7 @@ The [JIT repeat](JIT.md#repeat-of-close-or-slower-programs) and [non-JIT repeat]
 
 ### Update the published results
 
-Archive the old samples with distinct names and link them in [History](#history). Replace the six current results CSVs with complete runs for one candidate on one machine. Replace the optional `recheck.csv` and `recheck-jit.csv` with repeats of those runs, or remove them and their links. Update the timing, power and toolchain details and note any change in method. From the repository root, run the following commands.
+Archive the old samples with distinct names and link them in [History](#history). Replace all current results CSVs of a machine with complete runs for one candidate. That's six files for Apple silicon, and three each for AMD and Intel. Replace the optional repeats of those runs, such as `recheck.csv` and `recheck-jit.csv`, or remove them and their links. Update the timing, power and toolchain details and note any change in method. From the repository root, run the following commands.
 
 ```sh
 python3 -B tests/benchmarks/report.py
@@ -225,7 +255,7 @@ python3 -B tests/benchmarks/report.py --check
 python3 -B tests/benchmarks/test_run.py
 ```
 
-The report regenerates the README summaries, goals, per-program tables, light and dark charts and program catalog. The check rejects stale outputs, mixed machines or revisions, misplaced modes and incomplete rosters. The `suite_sha256` column ties each set of samples to the mode, workload, rival versions, arguments, build scripts and time limit.
+The report regenerates the README summaries, goals, per-program tables, light and dark charts and program catalog. The check rejects stale outputs, results of one machine with different revisions, misplaced modes and incomplete rosters. The `suite_sha256` column ties each set of samples to the mode, workload, rival versions, arguments, build scripts and time limit.
 
 ## History
 

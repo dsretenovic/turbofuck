@@ -15,6 +15,24 @@ from run import FIRST_ROUNDS, HERE, ROSTERS, cases, needs_more, source_key, suit
 
 REPO = "https://github.com/dsretenovic/turbofuck"
 SUITES = ("standard", "heavy", "short")
+
+
+class Page(NamedTuple):
+    """The results of one mode on one machine."""
+    title: str
+    mode: str
+    stem: str  # Part of the names of its samples and charts.
+
+
+PAGES = {
+    "NON-JIT": Page("non-JIT", "non-JIT", ""),
+    "JIT": Page("JIT", "JIT", "-jit"),
+    "AMD": Page("AMD JIT", "x86-64 JIT", "-amd"),
+    "INTEL": Page("Intel JIT", "x86-64 JIT", "-intel"),
+}
+# The pages of each machine. They share a revision of turbofuck.
+MACHINES = (("NON-JIT", "JIT"), ("AMD",), ("INTEL",))
+
 LABELS = {
     "go2bf-binary_tree": "go2bf binary tree",
     "go2bf-fib": "go2bf Fibonacci",
@@ -40,6 +58,15 @@ BACKENDS = {
     "rustfuck": "ARM64",
     "brainfly": ".NET",
 }
+X86_64_BACKENDS = {
+    **{engine: "x86-64" if backend == "ARM64" else backend for engine, backend in BACKENDS.items()},
+    "tritium": "DynASM",
+    "tritium-j": "GNU lightning",
+    "hpbf-base": "x86-64",
+    "beefit": "DynASM",
+    "nomi-san": "AsmJit",
+    "nugine": "dynasm-rs",
+}
 
 
 class Results(NamedTuple):
@@ -52,8 +79,8 @@ class Results(NamedTuple):
     shorter: frozenset = frozenset()
 
 
-def suffix(mode, suite):
-    return ("-jit" if mode == "JIT" else "") + ("" if suite == "standard" else f"-{suite}")
+def suffix(page, suite):
+    return PAGES[page].stem + ("" if suite == "standard" else f"-{suite}")
 
 
 def read_times(samples, suite):
@@ -249,6 +276,7 @@ def catalog():
 
 
 def roster(mode):
+    backends = {"JIT": BACKENDS, "x86-64 JIT": X86_64_BACKENDS}.get(mode, {})
     lines = [f"### {mode} rivals", "", "| Interpreter | Source | Backend | Arguments before the file |",
              "| --- | --- | --- | --- |"]
     for engine, flags in ROSTERS[mode].items():
@@ -256,7 +284,7 @@ def roster(mode):
             continue
         key = source_key(engine)
         project, commit = SOURCES[key]
-        backend = BACKENDS[engine if engine in BACKENDS else key] if mode == "JIT" else "Interpreter"
+        backend = backends.get(engine, backends.get(key, "Interpreter"))
         args = "`" + " ".join(flags) + "`" if flags else "None"
         lines.append(f"| {engine} | [{project}](https://github.com/{project}/tree/{commit}) | {backend} | {args} |")
     return "\n".join(lines)
@@ -271,12 +299,12 @@ def replace(content, section, replacement, pad="\n\n"):
     return before + start + pad + replacement + pad + end + after.split(end)[1]
 
 
-def picture(result, mode, suite, prefix=""):
-    stem = prefix + "chart" + suffix(mode, suite)
+def picture(result, page, suite, prefix=""):
+    stem = prefix + "chart" + suffix(page, suite)
     return (
         '<picture>\n'
         f'  <source media="(prefers-color-scheme: dark)" srcset="{stem}-dark.svg">\n'
-        f'  <img alt="{mode} medians for {result.revision[:7]} and the fastest matching rival on each '
+        f'  <img alt="{PAGES[page].title} medians for {result.revision[:7]} and the fastest matching rival on each '
         f'{suite} program, in {chart.unit(suite)}." src="{stem}-light.svg">\n</picture>'
     )
 
@@ -286,44 +314,60 @@ def commit_link(revision):
 
 
 def summary(runs, prefix):
-    first = runs["non-JIT", "standard"]
+    first = runs["NON-JIT", "standard"]
     lines = [
         f"**Benchmarks** · {commit_link(first.revision)} · {first.host}",
         "Each chart compares the standard programs with the fastest rival that produced the expected output "
         "on each one. Lower is faster. The two modes compete separately.",
     ]
-    for mode in ROSTERS:
-        result = runs[mode, "standard"]
-        scores = {suite: score(best_rivals(runs[mode, suite].grid), suite) for suite in SUITES}
+    for page in MACHINES[0]:
+        result, mode = runs[page, "standard"], PAGES[page].mode
+        scores = {suite: score(best_rivals(runs[page, suite].grid), suite) for suite in SUITES}
 
         def wins(suite):
-            return f"**{scores[suite]['Lowest']}/{len(runs[mode, suite].grid)}** {suite}"
+            return f"**{scores[suite]['Lowest']}/{len(runs[page, suite].grid)}** {suite}"
 
         close = scores["short"]["Close"]
         lines.extend([
             f"**{mode}** · Against {len(ROSTERS[mode]) - 1} rival configurations, turbofuck had the lowest "
             f"median on {wins('standard')}, {wins('heavy')} and {wins('short')} programs. "
             f"On {close} short programs the gap was within 2%, too close to call. "
-            f"[All {mode} results]({prefix}{mode.upper()}.md)",
+            f"[All {mode} results]({prefix}{page}.md)",
             f"Standard programs · {result.date} · {result.rounds} timed runs per program after one warm-up",
-            picture(result, mode, "standard", prefix),
+            picture(result, page, "standard", prefix),
         ])
+    table = [
+        f"**JIT on Intel and AMD processors** · Against {len(ROSTERS['x86-64 JIT']) - 1} rival configurations "
+        "on Linux, turbofuck had the lowest median on this many programs:",
+        "",
+        "| Machine | Standard | Heavy | Short | Short within 2% |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for page, in MACHINES[1:]:
+        result = runs[page, "standard"]
+        scores = [score(best_rivals(runs[page, suite].grid), suite) for suite in SUITES]
+        cells = [f"{counts['Lowest']}/{len(runs[page, suite].grid)}" for suite, counts in zip(SUITES, scores)]
+        cells.append(str(scores[-1]["Close"]))
+        table.append(f"| [{result.host}]({prefix}{page}.md) | " + " | ".join(cells) + " |")
+    lines.append("\n".join(table))
     return "\n\n".join(lines)
 
 
 def goals(runs):
-    first = runs["non-JIT", "standard"]
+    measured = [f"{commit_link(runs[page, 'standard'].revision)} on {runs[page, 'standard'].host}"
+                for page, *_ in MACHINES]
     lines = [
-        f"Measured at {commit_link(first.revision)} on {first.host}. Each link opens the individual programs.",
+        f"Measured at {measured[0]}, and for Intel and AMD processors at {' and '.join(measured[1:])}. "
+        "Each link opens the individual programs.",
         "",
         "| Mode | Suite | Lowest median | Ahead | Close | Tied | Behind | No rival |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for (mode, suite), result in runs.items():
+    for (page, suite), result in runs.items():
         rows = best_rivals(result.grid)
         counts = score(rows, suite)
         lines.append(
-            f"| {mode} | [{suite.title()}]({mode.upper()}.md#{suite}) | {counts['Lowest']}/{len(rows)} "
+            f"| {PAGES[page].title} | [{suite.title()}]({page}.md#{suite}) | {counts['Lowest']}/{len(rows)} "
             f"| {counts['Ahead']} | {counts['Close']} | {counts['Tie']} | {counts['Behind']} "
             f"| {counts['No rival']} |"
         )
@@ -351,13 +395,14 @@ def lower_rivals(rows, suite):
     return ["\n".join(lines)]
 
 
-def report(runs, mode, directory=HERE):
-    first = runs[mode, "standard"]
+def report(runs, page, directory=HERE):
+    title, mode, stem = PAGES[page]
+    first = runs[page, "standard"]
     engines = list(ROSTERS[mode])
-    repeat_path = directory / ("recheck-jit.csv" if mode == "JIT" else "recheck.csv")
+    repeat_path = directory / f"recheck{stem}.csv"
     repeat_link = " · [Repeat](#repeat-of-close-or-slower-programs)" if repeat_path.exists() else ""
     lines = [
-        f"# {mode} results",
+        f"# {title} results",
         f"turbofuck {commit_link(first.revision)} · {first.host}",
         f"[Standard](#standard) · [Heavy](#heavy) · [Short](#short){repeat_link} · [Program catalog](PROGRAMS.md) "
         "· [Goals](README.md#goals) · [Builds and method](README.md#method)",
@@ -369,7 +414,7 @@ def report(runs, mode, directory=HERE):
         "**Bold** marks the lowest median across all tables for that program.",
     ]
     for suite in SUITES:
-        result = runs[mode, suite]
+        result = runs[page, suite]
         rows = best_rivals(result.grid)
         counts = score(rows, suite)
         matches = sum(not isinstance(v, str) for row in result.grid.values() for v in row.values()) - len(rows)
@@ -379,12 +424,12 @@ def report(runs, mode, directory=HERE):
         lines.extend([
             f"## {suite.title()}",
             f"{result.date} · one warm-up and {rounds} · "
-            f"[Raw nanoseconds](results{suffix(mode, suite)}.csv)",
+            f"[Raw nanoseconds](results{suffix(page, suite)}.csv)",
             f"turbofuck had the lowest median on **{counts['Lowest']} of {len(rows)}** programs. "
             f"On {result.clear}, its slowest timed run beat every matching rival’s fastest timed run. "
             f"Rivals passed {matches} of {len(rows) * (len(engines) - 1)} program and configuration pairs.",
             *lower_rivals(rows, suite),
-            details(f"Chart of {suite} programs ({chart.unit(suite)})", picture(result, mode, suite)),
+            details(f"Chart of {suite} programs ({chart.unit(suite)})", picture(result, page, suite)),
             comparison(rows, suite),
         ])
         for i in range(1, len(engines), 6):
@@ -405,25 +450,26 @@ def report(runs, mode, directory=HERE):
                 "The full results above keep their original samples.",
                 comparison(repeated, suite),
             ])
-        lines.append(f"[↑ Back to {mode} results](#{mode.lower()}-results)")
+        lines.append(f"[↑ Back to {title} results](#{title.lower().replace(' ', '-')}-results)")
     return "\n\n".join(lines) + "\n"
 
 
 def outputs(directory=HERE):
-    runs = {(mode, suite): read_results(directory / f"results{suffix(mode, suite)}.csv", suite, mode)
-            for mode in ROSTERS for suite in SUITES}
-    if len({(result.revision, result.host) for result in runs.values()}) != 1:
-        raise ValueError("Use the same turbofuck revision and machine for every suite and mode")
-    revision = runs["non-JIT", "standard"].revision
+    runs = {(page, suite): read_results(directory / f"results{suffix(page, suite)}.csv", suite, PAGES[page].mode)
+            for page in PAGES for suite in SUITES}
+    for pages in MACHINES:
+        if len({(runs[page, suite].revision, runs[page, suite].host) for page in pages for suite in SUITES}) != 1:
+            raise ValueError("Use the same turbofuck revision and machine for every suite and mode")
+    revision = runs["NON-JIT", "standard"].revision
     files = {HERE / "PROGRAMS.md": catalog()}
-    for mode in ROSTERS:
-        files[HERE / f"{mode.upper()}.md"] = report(runs, mode, directory)
+    for page in PAGES:
+        files[HERE / f"{page}.md"] = report(runs, page, directory)
         for suite in SUITES:
-            result = runs[mode, suite]
+            result = runs[page, suite]
             rows = best_rivals(result.grid)
             for theme in chart.THEMES:
-                name = f"chart{suffix(mode, suite)}-{theme}.svg"
-                files[HERE / name] = chart.draw(rows, revision, result.host, theme, mode, suite)
+                name = f"chart{suffix(page, suite)}-{theme}.svg"
+                files[HERE / name] = chart.draw(rows, result.revision, result.host, theme, PAGES[page].title, suite)
     for path, prefix in [(HERE.parent.parent / "README.md", "tests/benchmarks/"), (HERE / "README.md", "")]:
         content = replace(path.read_text(encoding="utf-8"), "benchmark", summary(runs, prefix))
         if not prefix:

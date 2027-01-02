@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from run import HERE, JIT, NON_JIT, cases, source_key
+from run import HERE, ROSTERS, cases, source_key
 
 with (HERE / "sources.csv").open(newline="") as file:
     SOURCES = {r["key"]: (r["project"], r["revision"]) for r in csv.DictReader(file)}
@@ -89,7 +89,7 @@ def archive(root, key):
         dest.rename(target)
 
 
-def prepare(root, suites, interpreters=False, jit=False):
+def prepare(root, suites, mode=None):
     sources = root / "sources"
     sources.mkdir(parents=True, exist_ok=True)
     generated = generated_inputs()
@@ -122,10 +122,9 @@ def prepare(root, suites, interpreters=False, jit=False):
                     raise ValueError(f"Checksum mismatch for {row['program']}{suffix} from {row[field]}")
                 (dest / (row["program"] + suffix)).write_bytes(data)
         print(f"Verified {len(rows)} programs and inputs in {dest}")
-    if interpreters or jit:
-        for key in JIT if jit else NON_JIT:
-            if key != "turbofuck":
-                archive(sources, source_key(key))
+    for key in ROSTERS.get(mode, []):
+        if key != "turbofuck":
+            archive(sources, source_key(key))
 
 
 if __name__ == "__main__":
@@ -133,8 +132,11 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--extended", action="store_true", help="also fetch the heavy and short suites")
     roster = parser.add_mutually_exclusive_group()
-    roster.add_argument("--interpreters", action="store_true", help="also fetch every non-JIT rival")
-    roster.add_argument("--jit", action="store_true", help="also fetch every JIT rival")
+    roster.add_argument("--interpreters", dest="mode", action="store_const", const="non-JIT",
+                        help="also fetch every non-JIT rival")
+    roster.add_argument("--jit", dest="mode", action="store_const", const="JIT",
+                        help="also fetch every JIT rival for Apple silicon")
+    roster.add_argument("--x86-64", dest="mode", action="store_const", const="x86-64 JIT",
+                        help="also fetch every JIT rival for Intel and AMD processors")
     args = parser.parse_args()
-    prepare(args.directory, ["standard", "heavy", "short"] if args.extended else ["standard"],
-            args.interpreters, args.jit)
+    prepare(args.directory, ["standard", "heavy", "short"] if args.extended else ["standard"], args.mode)

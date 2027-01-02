@@ -77,9 +77,11 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
 [Goals, evidence and instructions](tests/benchmarks/README.md) track the standard,
 heavy and short programs. Update the relevant goal when a measurement changes
 it. Keep JIT and non-JIT comparisons separate and identify the measured commit.
-The manifests list the programs and inputs. Run
-`python3 -B tests/benchmarks/report.py` to regenerate the catalog, tables, charts
-and README summaries, then `python3 -B tests/benchmarks/test_run.py` to check them.
+On Intel and AMD processors, the JIT has other rivals, which `build-x86-64.sh`
+builds on Linux, and each processor has its own page. The manifests list the
+programs and inputs. Run `python3 -B tests/benchmarks/report.py` to regenerate the
+catalog, tables, charts and README summaries, then
+`python3 -B tests/benchmarks/test_run.py` to check them.
 
 <!-- playbook:begin -->
 ## How work lands here

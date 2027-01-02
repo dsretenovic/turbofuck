@@ -34,16 +34,18 @@ def repeat(root, mode, results, rounds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="directory prepared by build.sh")
-    parser.add_argument("--jit", action="store_true", help="use the JIT builds and comparisons")
+    parser.add_argument("directory", type=Path, help="directory prepared by build.sh or build-x86-64.sh")
+    run.add_modes(parser)
     parser.add_argument("--results", type=Path, help="full short CSV to check, defaulting to the published run")
     parser.add_argument("--host", required=True, help="processor and operating system of this repeat")
     parser.add_argument("--rounds", type=int, default=1001, help="timed runs per selected engine")
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
-    mode = "JIT" if args.jit else "non-JIT"
-    path = args.results or run.HERE / f"results{report.suffix(mode, 'short')}.csv"
+    mode = args.mode
+    if mode == "x86-64 JIT" and not args.results:
+        parser.error("--x86-64 requires --results, because there's a run for each processor")
+    path = args.results or run.HERE / f"results{report.suffix(mode.upper(), 'short')}.csv"
     results = report.read_results(path, "short", mode)
     date = datetime.date.today().isoformat()
     writer = csv.writer(sys.stdout, lineterminator="\n")
