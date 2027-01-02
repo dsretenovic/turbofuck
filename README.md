@@ -39,9 +39,9 @@ generate | turbofuck -             # run a program that another command prints
 
 The file can have any name. A program reads what you type unless its input comes from a file or a pipe. Ctrl-D ends the input (Ctrl-Z on Windows). PowerShell has no `<`, so use `cmd /c "turbofuck program.bf < input.txt"` there.
 
-**Building from source** on little-endian 64-bit ARM enables the just-in-time compiler (JIT) on macOS and Linux. It translates frequently used loops into machine code in memory. It creates no extra files. Short programs can finish entirely in the interpreter. Other targets use the interpreter throughout.
+On macOS and Linux with a 64-bit Arm chip, such as Apple silicon, turbofuck has a **just-in-time compiler (JIT)**. It translates frequently used loops into machine code while the program runs. The code stays in memory, so there are no extra files, and short programs can finish before they need any. On Intel/AMD chips and on Windows, turbofuck interprets the whole program.
 
-Run `turbofuck --no-jit program.bf` to turn compilation off for one run, or use `cargo build --release --locked --no-default-features` to leave the JIT out of the executable. The published 2.0.0 release predates these options.
+`turbofuck --no-jit program.bf` turns the JIT off for one run. To leave it out of the executable, build it with `cargo build --release --locked --no-default-features`.
 
 ## How programs run
 
