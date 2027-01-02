@@ -20,8 +20,8 @@ path = "src/main.rs"
 
 [features]
 default = ["jit"]
-# Compiles loops while a program runs, on 64-bit ARM. Without it turbofuck only
-# interprets.
+# Compiles loops while a program runs, on 64-bit ARM, Intel and AMD processors.
+# Without it turbofuck only interprets.
 jit = []
 
 [dependencies]

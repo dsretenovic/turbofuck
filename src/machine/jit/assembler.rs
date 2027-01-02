@@ -7,7 +7,8 @@
 //! A register holds a cell's value in its low bits. The bits above the size of a
 //! cell can be anything, unless it's trimmed.
 
-#[path = "arm64.rs"]
+#[cfg_attr(target_arch = "aarch64", path = "arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "x86_64.rs")]
 mod arch;
 
 use std::ops::Range;

@@ -27,7 +27,8 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   thresholds for both engines. When reusing a program, `Program::begin` restores
   the original steps if they still refer to routines from a previous JIT run or
   the JIT needs the plain steps.
-- `build.rs` enables the JIT on little-endian 64-bit ARM on macOS and Linux.
+- `build.rs` enables the JIT on little-endian 64-bit ARM on macOS and Linux, and
+  on x86-64 (Intel and AMD) on Linux.
   `--no-jit` turns it off for one run. `--no-default-features` leaves it out of
   the build. Other targets also use `src/machine/no_jit.rs`.
 - `src/machine/jit.rs` decides which loops to compile. In `src/machine/jit/`,
@@ -37,8 +38,8 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   interpreter must preserve the exact step, pointer, cells and pending I/O.
 - `src/machine/jit/assembler.rs` has everything about machine code that's the same
   for all processors. Its trait `Instructions` says what each one has to provide,
-  and `arm64.rs` only has the registers and instructions of 64-bit ARM. Nothing
-  else in the JIT depends on the processor.
+  and `arm64.rs` and `x86_64.rs` only have registers and instructions. Nothing else
+  in the JIT depends on the processor.
 - `src/cli.rs` reads the options and draws the help, `src/console.rs` is the
   program's input and output, and `src/update.rs` is `turbofuck update`.
 - What a program prints goes out in blocks, and `src/console/` sees to blocks that
