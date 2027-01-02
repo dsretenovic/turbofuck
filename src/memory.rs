@@ -1,24 +1,30 @@
-//! Turbofuck's memory on Macs with Apple silicon.
+//! Turbofuck's memory where it starts in its own way, see `start`.
 //!
 //! It comes from a block that's part of turbofuck. Most programs need no more
 //! than that, so the system's functions for memory aren't even looked up. The
-//! first use of every 16 KB of the block takes most of a microsecond. So memory
-//! that's free again goes first, and what's small stays together: a large part,
+//! first use of every page of the block takes about a microsecond. So memory that's
+//! free again goes first, and what's small stays together: on a Mac a large part,
 //! such as the tape, comes from the end of the block.
+//!
+//! Linux may provide 2 MB at once where a program first uses a page, and to clear
+//! them takes as long as a short program. That needs 2 MB in one piece, so the block
+//! is smaller there, and each large part is a piece of its own. The start of a tape
+//! then mostly gets a page at a time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::UnsafeCell;
 use std::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 
-/// The default tape fits, and so does everything else most programs need. With
-/// twice as much, turbofuck starts later.
-const SIZE: usize = 12 << 20;
+/// On a Mac the default tape fits, and so does everything else most programs need.
+/// With twice as much, turbofuck starts later.
+const SIZE: usize = if LINUX { 1 << 20 } else { 12 << 20 };
 /// Every part of the block is at least this large, and aligned to it.
 const SMALLEST: usize = 16;
-/// Larger parts aren't used again. They begin where one of these 16 KB does.
-const LARGEST: usize = 1 << 20;
-const PAGE: usize = 1 << 14;
+/// Larger parts aren't used again. They begin where a page does.
+const LARGEST: usize = if LINUX { 1 << 17 } else { 1 << 20 };
+const PAGE: usize = if LINUX { 1 << 12 } else { 1 << 14 };
+const LINUX: bool = cfg!(target_os = "linux");
 /// One for each power of two.
 const LISTS: usize = LARGEST.ilog2() as usize + 1;
 
@@ -52,6 +58,80 @@ fn size(layout: Layout) -> usize {
         size.next_multiple_of(SMALLEST)
     } else {
         size.next_power_of_two()
+    }
+}
+
+/// Whether something is a piece of its own instead of a part of the block.
+fn is_apart(layout: Layout) -> bool {
+    LINUX && layout.size() > LARGEST && layout.align() <= PAGE
+}
+
+/// Pieces that come from the system, full of zeros.
+#[cfg(target_os = "linux")]
+mod piece {
+    use std::ffi::{c_int, c_void};
+    use std::ptr;
+
+    unsafe extern "C" {
+        fn mmap(
+            at: *mut c_void,
+            size: usize,
+            protection: c_int,
+            flags: c_int,
+            file: c_int,
+            offset: i64,
+        ) -> *mut c_void;
+        fn mremap(at: *mut c_void, size: usize, new: usize, flags: c_int, ...) -> *mut c_void;
+        fn munmap(at: *mut c_void, size: usize) -> c_int;
+    }
+
+    /// A pointer as `GlobalAlloc` has it: MAP_FAILED is the last address.
+    fn checked(piece: *mut c_void) -> *mut u8 {
+        if piece.addr() == usize::MAX {
+            ptr::null_mut()
+        } else {
+            piece.cast()
+        }
+    }
+
+    pub fn new(size: usize) -> *mut u8 {
+        // PROT_READ and PROT_WRITE, then MAP_PRIVATE and MAP_ANONYMOUS.
+        // SAFETY: that changes no other memory.
+        checked(unsafe { mmap(ptr::null_mut(), size, 1 | 2, 0x2 | 0x20, -1, 0) })
+    }
+
+    /// # Safety
+    ///
+    /// The piece has to be from here and has to have this size.
+    pub unsafe fn resize(piece: *mut u8, size: usize, new: usize) -> *mut u8 {
+        // MREMAP_MAYMOVE.
+        // SAFETY: see above.
+        checked(unsafe { mremap(piece.cast(), size, new, 1) })
+    }
+
+    /// # Safety
+    ///
+    /// The piece has to be from here and has to have this size, and nobody may use it
+    /// any more.
+    pub unsafe fn give_back(piece: *mut u8, size: usize) {
+        // SAFETY: see above.
+        unsafe { munmap(piece.cast(), size) };
+    }
+}
+
+/// A Mac needs none.
+#[cfg(not(target_os = "linux"))]
+mod piece {
+    pub fn new(_: usize) -> *mut u8 {
+        unreachable!()
+    }
+
+    pub unsafe fn resize(_: *mut u8, _: usize, _: usize) -> *mut u8 {
+        unreachable!()
+    }
+
+    pub unsafe fn give_back(_: *mut u8, _: usize) {
+        unreachable!()
     }
 }
 
@@ -165,14 +245,20 @@ impl Memory {
 // SAFETY: a part of the block is as large and as aligned as it has to be, and
 // nobody else gets it until it's free. The system answers for the rest.
 unsafe impl GlobalAlloc for Memory {
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if is_apart(layout) {
+            return piece::new(layout.size());
+        }
         self.reuse(layout)
             .or_else(|| self.take(layout))
             .unwrap_or_else(|| unsafe { System.alloc(layout) })
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        if is_apart(layout) {
+            return piece::new(layout.size());
+        }
         let Some(part) = self.take(layout) else {
             return unsafe { System.alloc_zeroed(layout) };
         };
@@ -185,7 +271,9 @@ unsafe impl GlobalAlloc for Memory {
 
     unsafe fn dealloc(&self, part: *mut u8, layout: Layout) {
         unsafe {
-            if self.holds(part) {
+            if is_apart(layout) {
+                piece::give_back(part, layout.size());
+            } else if self.holds(part) {
                 self.put_back(part, layout);
             } else {
                 System.dealloc(part, layout);
@@ -195,17 +283,22 @@ unsafe impl GlobalAlloc for Memory {
 
     unsafe fn realloc(&self, part: *mut u8, layout: Layout, new: usize) -> *mut u8 {
         unsafe {
-            if !self.holds(part) {
-                return System.realloc(part, layout, new);
-            }
             let after = Layout::from_size_align_unchecked(new, layout.align());
-            if size(after) == size(layout) || self.resize(part, size(layout), size(after)) {
-                return part;
+            match (is_apart(layout), is_apart(after)) {
+                (true, true) => return piece::resize(part, layout.size(), new),
+                (false, false) if !self.holds(part) => return System.realloc(part, layout, new),
+                (false, false)
+                    if size(after) == size(layout)
+                        || self.resize(part, size(layout), size(after)) =>
+                {
+                    return part;
+                }
+                _ => {}
             }
             let other = self.alloc(after);
             if !other.is_null() {
                 other.copy_from_nonoverlapping(part, new.min(layout.size()));
-                self.put_back(part, layout);
+                self.dealloc(part, layout);
             }
             other
         }
@@ -264,7 +357,9 @@ mod tests {
             assert_eq!(second, first.add(128));
             assert_eq!(large.align_offset(PAGE), 0);
             let other = MEMORY.alloc_zeroed(layout(LARGEST + 1, 1));
-            assert!(other.add(LARGEST + 1) <= large && large.add(LARGEST + 1) <= MEMORY.end());
+            if !LINUX {
+                assert!(other.add(LARGEST + 1) <= large && large.add(LARGEST + 1) <= MEMORY.end());
+            }
         }
     }
 
@@ -272,18 +367,18 @@ mod tests {
     fn the_last_part_can_grow_and_shrink_where_it_is() {
         static MEMORY: Memory = Memory::new();
         unsafe {
-            let first = MEMORY.alloc_zeroed(layout(1 << 16, 1));
-            first.write_bytes(1, 1 << 16);
-            assert_eq!(MEMORY.realloc(first, layout(1 << 16, 1), 100), first);
+            let first = MEMORY.alloc_zeroed(layout(1 << 15, 1));
+            first.write_bytes(1, 1 << 15);
+            assert_eq!(MEMORY.realloc(first, layout(1 << 15, 1), 100), first);
             // What it gave back isn't full of zeros, but what comes next is.
-            let second = MEMORY.alloc_zeroed(layout(1 << 17, 1));
+            let second = MEMORY.alloc_zeroed(layout(1 << 16, 1));
             assert_eq!(second, first.add(128));
-            assert!((0..1 << 17).all(|i| *second.add(i) == 0));
-            assert_eq!(MEMORY.realloc(second, layout(1 << 17, 1), 1 << 18), second);
+            assert!((0..1 << 16).all(|i| *second.add(i) == 0));
+            assert_eq!(MEMORY.realloc(second, layout(1 << 16, 1), 1 << 17), second);
             // Now it isn't the last one any more.
             let third = MEMORY.alloc(layout(100, 1));
-            assert_eq!(third, second.add(1 << 18));
-            assert_ne!(MEMORY.realloc(second, layout(1 << 18, 1), 100), second);
+            assert_eq!(third, second.add(1 << 17));
+            assert_ne!(MEMORY.realloc(second, layout(1 << 17, 1), 100), second);
             assert_eq!(MEMORY.realloc(first, layout(100, 1), 1000).read(), 1);
         }
     }
@@ -292,17 +387,41 @@ mod tests {
     fn what_does_not_fit_comes_from_the_system() {
         static MEMORY: Memory = Memory::new();
         unsafe {
-            let all = layout(SIZE - 2 * PAGE, 8);
-            let part = MEMORY.alloc_zeroed(all);
-            assert!(MEMORY.holds(part));
+            let most = layout(LARGEST, 8);
+            for _ in 1..SIZE / LARGEST {
+                assert!(MEMORY.holds(MEMORY.alloc(most)));
+            }
             let small = MEMORY.alloc(layout(1, 1));
-            assert!(MEMORY.holds(small));
-            let other = MEMORY.realloc(small, layout(1, 1), 2 * PAGE);
+            assert!(MEMORY.holds(small) && MEMORY.holds(MEMORY.alloc(layout(1, 1))));
+            let other = MEMORY.realloc(small, layout(1, 1), LARGEST);
             assert!(!MEMORY.holds(other));
-            MEMORY.dealloc(other, layout(2 * PAGE, 1));
-            let zeros = MEMORY.alloc_zeroed(all);
+            MEMORY.dealloc(other, layout(LARGEST, 1));
+            let zeros = MEMORY.alloc_zeroed(most);
             assert!(!MEMORY.holds(zeros));
-            MEMORY.dealloc(zeros, all);
+            MEMORY.dealloc(zeros, most);
+        }
+    }
+
+    #[test]
+    fn a_large_part_keeps_its_content_when_it_changes_its_size() {
+        static MEMORY: Memory = Memory::new();
+        let sizes = [LARGEST + 1, 3 * LARGEST, LARGEST + 1, 100, 2 * LARGEST];
+        let value = |at: usize| (at * 7 + at / 251) as u8;
+        unsafe {
+            let mut size = 1000;
+            let mut part = MEMORY.alloc(layout(size, 8));
+            (0..size).for_each(|at| part.add(at).write(value(at)));
+            for new in sizes {
+                part = MEMORY.realloc(part, layout(size, 8), new);
+                assert_eq!(part.align_offset(8), 0);
+                assert!((0..size.min(new)).all(|at| *part.add(at) == value(at)));
+                (0..new).for_each(|at| part.add(at).write(value(at)));
+                size = new;
+            }
+            MEMORY.dealloc(part, layout(size, 8));
+            let zeros = MEMORY.alloc_zeroed(layout(size, 8));
+            assert!((0..size).all(|at| *zeros.add(at) == 0));
+            MEMORY.dealloc(zeros, layout(size, 8));
         }
     }
 

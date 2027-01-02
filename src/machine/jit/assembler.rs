@@ -378,7 +378,7 @@ impl Assembler<'_> {
 
     /// Goes to a place that ends with [`Instructions::finish`], so the engine also
     /// gets this number.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     pub fn leave_with(&mut self, number: u32, place: usize) {
         self.set(Register::PASSED, number);
         self.jump_to(place);

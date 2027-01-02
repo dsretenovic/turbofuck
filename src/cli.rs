@@ -20,9 +20,7 @@ use anstream::{AutoStream, ColorChoice};
 use clap::builder::styling::{AnsiColor, Style, Styles};
 use clap::builder::{PossibleValue, StyledStr};
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{
-    Arg, ArgMatches, Command, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum,
-};
+use clap::{Arg, ArgAction, ArgMatches, Command, ValueEnum, value_parser};
 
 use crate::machine::{CellSize, Eof, Settings};
 
@@ -63,54 +61,65 @@ pub enum CliCommand {
     Version,
 }
 
-#[derive(Debug, Parser)]
-#[command(
-    name = "turbofuck",
-    version,
-    about = DESCRIPTION,
-    args_conflicts_with_subcommands = true,
-    subcommand_negates_reqs = true,
-    styles = clap_styles(),
-)]
-struct Arguments {
-    /// Program to run, or - to read it from standard input
-    #[arg(value_name = "FILE", required = true)]
-    file: Option<PathBuf>,
-    /// Cell value at the end of input: 0, -1 or unchanged
-    #[arg(
-        long,
-        value_name = "VALUE",
-        value_enum,
-        default_value = "0",
-        allow_hyphen_values = true
-    )]
-    eof: Eof,
-    /// Cell size in bits: 8, 16 or 32
-    #[arg(long, value_name = "BITS", value_enum, default_value = "8")]
-    cell_bits: CellSize,
-    /// Number of cells on the tape
-    #[arg(long, value_name = "CELLS", value_parser = parse_tape, default_value = "10000000")]
-    tape: NonZeroUsize,
-    /// Join the ends of the tape instead of stopping there
-    #[arg(long, overrides_with = "wrap")]
-    wrap: bool,
-    /// Interpret all of the program instead of compiling parts of it
-    #[arg(long, overrides_with = "no_jit")]
-    no_jit: bool,
-    /// Disable colored output
-    #[arg(long, global = true, overrides_with = "no_color")]
-    no_color: bool,
-    #[command(subcommand)]
-    command: Option<Subcommands>,
-}
-
-#[derive(Debug, Subcommand)]
-enum Subcommands {
-    /// Update turbofuck to the latest release
-    #[command(alias = "upgrade")]
-    Update,
-    /// Print the version
-    Version,
+/// Everything that can be on the command line, in the order the help shows it.
+///
+/// clap could make this out of a struct, but the macros for that are a shared
+/// library, and `.cargo/config.toml` has Linux builds without those.
+fn arguments() -> Command {
+    let flag = |name: &'static str| {
+        let action = ArgAction::SetTrue;
+        Arg::new(name)
+            .long(name)
+            .action(action)
+            .overrides_with(name)
+    };
+    Command::new("turbofuck")
+        .version(env!("CARGO_PKG_VERSION"))
+        .about(DESCRIPTION)
+        .args_conflicts_with_subcommands(true)
+        .subcommand_negates_reqs(true)
+        .styles(clap_styles())
+        .arg(
+            Arg::new("file")
+                .value_name("FILE")
+                .help("Program to run, or - to read it from standard input")
+                .required(true)
+                .value_parser(value_parser!(PathBuf)),
+        )
+        .arg(
+            Arg::new("eof")
+                .long("eof")
+                .value_name("VALUE")
+                .help("Cell value at the end of input: 0, -1 or unchanged")
+                .value_parser(value_parser!(Eof))
+                .default_value("0")
+                .allow_hyphen_values(true),
+        )
+        .arg(
+            Arg::new("cell-bits")
+                .long("cell-bits")
+                .value_name("BITS")
+                .help("Cell size in bits: 8, 16 or 32")
+                .value_parser(value_parser!(CellSize))
+                .default_value("8"),
+        )
+        .arg(
+            Arg::new("tape")
+                .long("tape")
+                .value_name("CELLS")
+                .help("Number of cells on the tape")
+                .value_parser(parse_tape)
+                .default_value("10000000"),
+        )
+        .arg(flag("wrap").help("Join the ends of the tape instead of stopping there"))
+        .arg(flag("no-jit").help("Interpret all of the program instead of compiling parts of it"))
+        .arg(flag("no-color").help("Disable colored output").global(true))
+        .subcommand(
+            Command::new("update")
+                .about("Update turbofuck to the latest release")
+                .alias("upgrade"),
+        )
+        .subcommand(Command::new("version").about("Print the version"))
 }
 
 impl ValueEnum for Eof {
@@ -159,7 +168,7 @@ fn clap_styles() -> Styles {
 
 /// turbofuck's command line, with every command's help drawn by [`render_help`].
 fn command() -> Command {
-    let mut command = Arguments::command();
+    let mut command = arguments();
     // Building adds clap's `-h`/`--help`, `-V`/`--version` and `help` command,
     // so the help drawn below lists them too.
     command.build();
@@ -188,14 +197,14 @@ pub fn help() -> StyledStr {
 ///
 /// This is the only thing turbofuck reads without clap. Don't add to it:
 /// whatever isn't plainly a file goes to clap, the names of commands included.
-fn is_only_a_file(argument: &OsStr) -> bool {
+pub fn is_only_a_file(argument: &OsStr) -> bool {
     let is_option = argument.as_encoded_bytes().starts_with(b"-") && argument != "-";
     let is_command = COMMANDS.iter().any(|&command| argument == command);
     !argument.is_empty() && !is_option && !is_command
 }
 
 /// Parses command-line arguments, without the executable's name.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 pub fn parse_args(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
     match <[OsString; 1]>::try_from(args) {
         Ok([argument]) if is_only_a_file(&argument) => {
@@ -219,26 +228,32 @@ fn parse_with_clap(args: Vec<OsString>) -> Result<CliCommand, clap::Error> {
     // Drawing the help takes longer than running a short program, so that only
     // happens when clap has something to say. And what it knows is never freed,
     // because that takes a while too.
-    let mut quick = ManuallyDrop::new(Arguments::command().no_binary_name(true));
+    let mut quick = ManuallyDrop::new(arguments().no_binary_name(true));
     let mut matches = ManuallyDrop::new(match quick.try_get_matches_from_mut(&args) {
         Ok(matches) => matches,
         Err(_) => complain(args)?,
     });
-    let arguments = Arguments::from_arg_matches_mut(&mut matches)?;
-    Ok(match (arguments.command, arguments.file) {
-        (Some(Subcommands::Update), _) => CliCommand::Update,
-        (Some(Subcommands::Version), _) => CliCommand::Version,
-        (None, file) => CliCommand::Run(
-            file.expect("clap requires a file without a command"),
+    Ok(match matches.subcommand_name() {
+        Some("update") => CliCommand::Update,
+        Some(_) => CliCommand::Version,
+        None => CliCommand::Run(
+            value(&mut matches, "file"),
             Settings {
-                cell_size: arguments.cell_bits,
-                eof: arguments.eof,
-                tape: arguments.tape,
-                wrap: arguments.wrap,
-                jit: !arguments.no_jit,
+                cell_size: value(&mut matches, "cell-bits"),
+                eof: value(&mut matches, "eof"),
+                tape: value(&mut matches, "tape"),
+                wrap: matches.get_flag("wrap"),
+                jit: !matches.get_flag("no-jit"),
             },
         ),
     })
+}
+
+/// The value of an argument that has a default or that clap requires.
+fn value<T: Clone + Send + Sync + 'static>(matches: &mut ArgMatches, name: &str) -> T {
+    matches
+        .remove_one(name)
+        .expect("clap has a value for each of them")
 }
 
 /// Lets clap print the help, or say what's wrong with these arguments. The usage
@@ -517,12 +532,9 @@ mod tests {
     #[test]
     fn a_file_alone_is_the_same_with_and_without_clap() {
         for file in ["program.bf", "-", "a b", "updat", "žvrk", "help.b"] {
-            let full = Arguments::try_parse_from(["turbofuck", file]).unwrap();
-            assert_eq!(full.file, Some(file.into()), "{file}");
-            assert!(
-                full.command.is_none() && is_only_a_file(file.as_ref()),
-                "{file}"
-            );
+            let expected = CliCommand::Run(file.into(), Settings::default());
+            assert_eq!(parse_with_clap(vec![file.into()]).unwrap(), expected);
+            assert!(is_only_a_file(file.as_ref()), "{file}");
         }
         for other in [
             "-h",

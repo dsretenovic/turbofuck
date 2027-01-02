@@ -226,7 +226,7 @@ struct Writer<'a> {
 impl Draft {
     /// Writes these steps into the room, and also returns how much code that is.
     /// Returns nothing if it's too much, or if some move is too far.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     pub fn new(
         program: &Program,
         steps: Range<usize>,
@@ -283,7 +283,7 @@ impl Draft {
 }
 
 impl Writer<'_> {
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn begin(&mut self) {
         let functions = self.functions;
         self.code.enter_somewhere(REGISTERS);
@@ -306,13 +306,13 @@ impl Writer<'_> {
 
     /// Ends the program, or lets the steps take over: whoever has just been
     /// called knows which.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn stop(&mut self, jump: Jump) {
         self.code.land(jump);
         self.code.leave_with(ELSEWHERE, self.parts.leave);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn enter_here(&mut self, step: usize) {
         let needs = self.open.last().map_or(i32::MIN, |open| open.needs);
         self.places[step - self.first] = Entry {
@@ -342,7 +342,7 @@ impl Writer<'_> {
     }
 
     /// Writes what the steps up to here rarely need.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn rare(&mut self) {
         for (jump, by, step) in std::mem::take(&mut self.outside) {
             self.code.land(jump);
@@ -407,7 +407,7 @@ impl Writer<'_> {
     }
 
     /// The step after this one, or nothing if it's a bracket.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn next(&self, step: usize) -> Option<usize> {
         Some(match self.program.steps[step].action {
             Action::Stay
@@ -425,7 +425,7 @@ impl Writer<'_> {
     /// Checks whether the pointer stays on the tape up to the next bracket. These
     /// steps run one after the other, so it gets to all of their cells.
     #[cold]
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn widen(&mut self, first: usize) -> Option<()> {
         let program = self.program;
         let (mut at, mut left, mut right) = (self.at, self.at, self.at);
@@ -451,7 +451,7 @@ impl Writer<'_> {
 
     /// Lets the engine take over at this step if one of these cells isn't on the
     /// tape.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn check(&mut self, left: i32, right: i32, step: usize) {
         let left = (left < self.window.left).then_some(left);
         // That it isn't one of the last cells of the tape says more.
@@ -466,7 +466,7 @@ impl Writer<'_> {
     }
 
     /// Moves the pointer to the current step's cell.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn go(&mut self) {
         let by = std::mem::take(&mut self.at);
         if by != 0 {
@@ -549,7 +549,7 @@ impl Writer<'_> {
 
     /// Loads the value of the current step's cell into its register, unless it's
     /// there already. Returns whether it's trimmed, and whether it isn't 0 for sure.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn load(&mut self) -> (bool, bool) {
         if let Some(value) = self.value(self.at) {
             return value;
@@ -578,7 +578,7 @@ impl Writer<'_> {
         self.note_value(self.at, trimmed && some && amount == u32::MAX, false);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn store_number(&mut self, number: u32) {
         let mut start = self.code.position();
         if let Some((stored, at)) = self.stored.take()
@@ -594,7 +594,7 @@ impl Writer<'_> {
     }
 
     /// Takes the value of the current step's cell to where a function gets it.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn pass(&mut self) {
         if let Some(number) = self.number(self.at) {
             self.code.set(VALUE, number);
@@ -623,7 +623,7 @@ impl Writer<'_> {
     /// Adds multiples of a cell to others and sets some, unless it's 0. The loop
     /// that does this goes as far to the left and right as `bounds` says.
     #[inline(never)]
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn transfer(
         &mut self,
         step: usize,
@@ -793,7 +793,7 @@ impl Writer<'_> {
     }
 
     /// The current cell is 0 after every loop.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn after_loop(&mut self, end: usize) {
         self.forget();
         self.note_number(0, 0);
@@ -802,7 +802,7 @@ impl Writer<'_> {
 
     /// A jump that's taken if the current cell is 0, or none if it never is. Then
     /// its value is in its register, and trimmed.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn jump_if_zero(&mut self) -> Option<Jump> {
         if self.number(self.at) == Some(0) {
             return Some(self.code.jump());
@@ -817,7 +817,7 @@ impl Writer<'_> {
 
     /// Whether a loop runs at most once each time because the last thing it does
     /// is to make its cell 0, and only if it always ends where it began.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn runs_once(&self, start: usize, end: usize) -> bool {
         let steps = &self.program.steps;
         let ends_with_0 = match steps[end - 1].action {
@@ -838,7 +838,7 @@ impl Writer<'_> {
     }
 
     /// What's in the loop that starts here.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn look_into(&self, start: usize) -> Inside {
         let mut inside = Inside::Steps;
         let mut step = start + 1;
@@ -864,7 +864,7 @@ impl Writer<'_> {
 
     /// Writes the start of a loop that runs at most once each time. What's known
     /// stays known then.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn open_once(&mut self, start: usize) {
         let skip = self.jump_if_zero();
         let needs = self.open.last().map_or(i32::MIN, |open| open.needs);
@@ -890,7 +890,7 @@ impl Writer<'_> {
     }
 
     /// Notes a loop that begins here.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn begin_loop(&mut self, start: usize, moves: bool, inside: Inside, mut open: Open) {
         self.loops.push(Loop {
             start,
@@ -909,7 +909,7 @@ impl Writer<'_> {
     }
 
     /// Notes that the innermost loop ends here.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn end_loop(&mut self, end: usize) -> Open {
         let Some(open) = self.open.pop() else {
             unreachable!("each bracket has a partner");
@@ -923,7 +923,7 @@ impl Writer<'_> {
     }
 
     /// Writes the end of a loop that runs at most once each time.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn close_once(&mut self, end: usize) {
         let open = self.end_loop(end);
         self.code.count_down(Some(open.index));
@@ -942,7 +942,7 @@ impl Writer<'_> {
     }
 
     /// Writes the start of a loop that can move the pointer to the left or right.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn open(&mut self, start: usize, (left, right): (bool, bool)) {
         self.go();
         if right && self.window.last() < self.last / 2 {
@@ -994,7 +994,7 @@ impl Writer<'_> {
     }
 
     /// Writes the end of a loop.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn close(&mut self, end: usize) {
         if self.open.last().is_some_and(|open| open.once.is_some()) {
             return self.close_once(end);

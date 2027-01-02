@@ -1571,7 +1571,7 @@ macro_rules! routines {
         fn routine<C: Cell>(wanted: u128) -> Option<Routine<C>> {
             $(if wanted == const { shape(name!($($item)*)) } {
                 #[allow(unused_assignments, unused_mut, unused_variables)]
-                #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__nests,regular,pure_instructions"))]
+                #[cfg_attr(sections, unsafe(link_section = env!("NESTS_SECTION")))]
                 unsafe fn run<C: Cell>(
                     nest: &Nest,
                     all: &[Routines<C>],
