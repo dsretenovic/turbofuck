@@ -14,6 +14,8 @@ use super::{Cell, Io, LoopCache, MOVES, TRIAL, WARMUP};
 use crate::program::nest::{Block, CARRIED, COUNTED, ITEMS, Item, Kind, Nest, Window, shape};
 use crate::program::{LOCAL_CELLS, Program};
 pub(super) use wide::far_bytes;
+#[cfg(jit)]
+pub(super) use wide::find_0;
 
 /// The pointer a routine returns when the steps have to take over.
 pub(super) const LEFT: usize = usize::MAX;

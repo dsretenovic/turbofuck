@@ -97,6 +97,8 @@ const ADDRESS: u32 = 0x8d;
 const TEST: u32 = 0x84;
 const MULTIPLY: u32 = 0x1af;
 const CHOOSE: u32 = 0x140;
+/// Calculates with a byte and a number.
+const WITH_BYTE: u32 = 0x80;
 /// Shifts by a number, and what else there is for a single operand.
 const SHIFT: u32 = 0xc1;
 const LEFT: u8 = 4;
@@ -107,6 +109,9 @@ const MULTIPLY_A: u8 = 4;
 const DIVIDE_A: u8 = 6;
 const CALL: u8 = 2;
 const GO: u8 = 4;
+/// The same for a place in the code.
+const CALL_PLACE: u8 = 0xe8;
+const JUMP_TO: u8 = 0xe9;
 /// Instructions that do nothing, by length from 1 byte on. The rest is 0.
 const NOTHING: [u32; 9] = [
     0x90,
@@ -200,7 +205,8 @@ impl Assembler<'_> {
         let prefix = wide << 3 | (register >> 3) << 2 | (index >> 3) << 1 | base >> 3;
         // Without a prefix, the low bytes of four registers are other ones.
         let odd = |register: u8| (4..8).contains(&register);
-        let single = size == Byte && (odd(register) || matches!(other, In(other) if odd(other)));
+        let single = size == Byte
+            && (odd(register) && opcode != WITH_BYTE || matches!(other, In(other) if odd(other)));
         if prefix != 0 || single {
             code.add((0x40 | prefix).into(), 1);
         }
@@ -260,7 +266,7 @@ impl Assembler<'_> {
         // To read a number of 16 bits takes the processor far longer.
         debug_assert!(size != Word || small);
         let (opcode, count) = match size {
-            Byte => (0x80, 1),
+            Byte => (WITH_BYTE, 1),
             _ if small => (0x83, 1),
             _ => (0x81, 4),
         };
@@ -416,7 +422,7 @@ impl Assembler<'_> {
     }
 
     fn call_place(&mut self) -> Jump {
-        self.short(0xe8, 0, 4);
+        self.short(CALL_PLACE, 0, 4);
         Jump(self.position() - 4)
     }
 
@@ -653,7 +659,7 @@ impl Instructions for Assembler<'_> {
     }
 
     fn jump(&mut self) -> Jump {
-        self.short(0xe9, 0, 4);
+        self.short(JUMP_TO, 0, 4);
         Jump(self.position() - 4)
     }
 
@@ -661,6 +667,9 @@ impl Instructions for Assembler<'_> {
         // The distance counts from the end of the jump.
         let distance = position as i64 - (jump.0 + 4) as i64;
         self.failed |= distance.unsigned_abs() >= 1 << 31;
+        if let Some(jumps) = &mut self.jumps {
+            jumps.push((jump, position));
+        }
         let Some(room) = self.code[jump.0 - self.start..].first_chunk_mut() else {
             return;
         };
@@ -890,6 +899,12 @@ impl Instructions for Assembler<'_> {
         self.arrive();
     }
 
+    fn call_to_find(&mut self, function: usize) {
+        self.pass(ARGUMENTS[0], POINTER);
+        self.call(function);
+        self.arrive();
+    }
+
     fn returned(&mut self, number: u32) -> Jump {
         if number == 0 {
             self.with(Quad, TEST | 1, A, In(A));
@@ -963,6 +978,66 @@ impl Assembler<'_> {
         self.with(Quad, ADDRESS, A, At(POINTER, at));
         A
     }
+}
+
+/// Uses the short form of all jumps that don't lead far. They come with the
+/// positions where they lead. Returns how much code is left.
+pub fn shorten(code: &mut [Unit], mut jumps: Vec<(Jump, usize)>) -> usize {
+    jumps.sort_unstable_by_key(|(jump, _)| jump.0);
+    let (mut next, mut gains) = (Vec::new(), Vec::new());
+    for &(jump, to) in &jumps {
+        // The first jump after the place where this one leads.
+        next.push(jumps.partition_point(|(other, _)| other.0 < to));
+        gains.push(match code[jump.0 - 1] {
+            CALL_PLACE => 0,
+            JUMP_TO => JUMP - 2,
+            // If that depends on a condition, it's two bytes.
+            _ => JUMP - 1,
+        });
+    }
+    // How much shorter the code before each jump gets.
+    let mut before = vec![0; jumps.len() + 1];
+    let distance = |i: usize, before: &[usize]| {
+        let (jump, to) = jumps[i];
+        (to - before[next[i]]) as i32 - (jump.0 + 4 - before[i + 1]) as i32
+    };
+    loop {
+        for (i, gain) in gains.iter().enumerate() {
+            before[i + 1] = before[i] + gain;
+        }
+        let mut all = true;
+        for (i, gain) in gains.iter_mut().enumerate() {
+            if *gain > 0 && i8::try_from(distance(i, &before)).is_err() {
+                // That takes some others further apart as well.
+                (*gain, all) = (0, false);
+            }
+        }
+        if all {
+            break;
+        }
+    }
+    let (mut from, mut to) = (0, 0);
+    for (i, &(jump, _)) in jumps.iter().enumerate() {
+        let distance = distance(i, &before);
+        let (end, short) = (jump.0 + 4, gains[i] > 0);
+        let start = if short { end - gains[i] - 2 } else { jump.0 };
+        code.copy_within(from..start, to);
+        to += start - from;
+        if short {
+            code[to] = match code[jump.0 - 1] {
+                JUMP_TO => 0xeb,
+                condition => condition - 0x10,
+            };
+            code[to + 1] = distance as u8;
+            to += 2;
+        } else {
+            code[to..to + 4].copy_from_slice(&distance.to_le_bytes());
+            to += 4;
+        }
+        from = end;
+    }
+    code.copy_within(from.., to);
+    to + code.len() - from
 }
 
 /// The processor notices by itself that code has changed.

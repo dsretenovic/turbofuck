@@ -40,6 +40,9 @@ impl Way {
 pub struct Functions {
     /// Goes on with a search.
     pub far: usize,
+    /// Finds the one with the next 0 by this many cells at a time, if it's faster
+    /// than compiled code.
+    pub find: fn(i32) -> Option<usize>,
     /// Hands over to the steps.
     pub leave: usize,
     /// Runs another loop.
@@ -187,6 +190,8 @@ const LARGEST: usize = 4096;
 const MOST: usize = 48;
 /// How many rounds an inner loop is supposed to run each time.
 const ROUNDS: u32 = 8;
+/// How many items the code for one loop can have twice.
+const COPIES: usize = 256;
 
 /// Code that leaves: a jump to it, how the steps go on, and what has to be done
 /// before.
@@ -215,6 +220,8 @@ struct Slide {
 /// A long search.
 struct Far {
     jump: Jump,
+    /// The function from [`Functions::find`].
+    find: Option<usize>,
     by: i32,
     /// How far to move the pointer before and after it.
     before: i32,
@@ -306,9 +313,40 @@ struct Aside {
     /// What follows it.
     rest: Vec<(Kind, Item)>,
     before: State,
-    /// How everything has to be where the code goes on.
-    after: State,
-    back: usize,
+    then: Then,
+}
+
+/// How the code goes on after a loop that rarely runs.
+enum Then {
+    /// Right after it, where everything has to be like this.
+    Back(State, usize),
+    /// With a copy of the rest of the round, which belongs to the loop with this
+    /// number.
+    Rest(usize),
+}
+
+/// A loop around one that rarely runs.
+#[derive(Default)]
+struct Around {
+    /// The number of the next loop around this one.
+    outer: Option<usize>,
+    /// How its rounds end. Only known if there are copies that need it.
+    end: Option<End>,
+    copies: bool,
+}
+
+/// What a copy of the rest of a round has to do at the end.
+#[derive(Clone)]
+struct End {
+    /// How far to move the pointer after the last item.
+    shift: i32,
+    /// How everything has to be for the next round, and where that begins.
+    /// Nothing if there's never another one.
+    next: Option<(State, usize)>,
+    /// The step for that if some of its cells aren't on the tape.
+    step: u32,
+    /// The same for the end of the loop.
+    done: (State, usize),
 }
 
 /// The rounds of a loop that take one of a few paths.
@@ -358,6 +396,12 @@ pub struct Compiler<'a> {
     /// The additions of a round that may be the last one that has to be run.
     trace: Option<Trace>,
     asides: Vec<Aside>,
+    /// Loops by number, and the one whose round is being written. Nothing if
+    /// that's a copy already.
+    around: Vec<Around>,
+    inside: Option<usize>,
+    /// How many items have been copied.
+    copied: usize,
     laps: Vec<Lap>,
     leaving: Vec<Leaving>,
     far: Vec<Far>,
@@ -398,6 +442,9 @@ impl<'a> Compiler<'a> {
             time: 0,
             trace: None,
             asides: Vec::new(),
+            around: Vec::new(),
+            inside: None,
+            copied: 0,
             laps: Vec::new(),
             leaving: Vec::new(),
             far: Vec::new(),
@@ -413,6 +460,7 @@ impl<'a> Compiler<'a> {
     /// exits begin with the one given. Returns how much code it is.
     pub fn compile(mut self, nest: usize, exits: usize) -> Option<(usize, Vec<Exit>)> {
         let info = self.look_into(nest, None);
+        self.code.note_jumps();
         self.code.enter();
         if let Some(uses) = info.stays() {
             self.check(uses.bounds, Exit::at(info.window.step));
@@ -423,6 +471,7 @@ impl<'a> Compiler<'a> {
         }
         self.code.finish();
         let exits = self.finish(exits);
+        self.code.shorten();
         Some((self.code.count()?, exits))
     }
 
@@ -436,8 +485,13 @@ impl<'a> Compiler<'a> {
         }
         for far in std::mem::take(&mut self.far) {
             self.code.land(far.jump);
-            self.code.travel(far.before);
-            self.code.call_to_travel(self.functions.far, far.by, 0, 0);
+            if let Some(find) = far.find {
+                self.code.travel(far.before + far.by);
+                self.code.call_to_find(find);
+            } else {
+                self.code.travel(far.before);
+                self.code.call_to_travel(self.functions.far, far.by, 0, 0);
+            }
             self.code.travel(far.after);
             self.code.jump_to(far.back);
         }
@@ -1840,15 +1894,18 @@ impl Compiler<'_> {
             let uses = info.stays();
             at != to && uses.is_none_or(|uses| uses.writes(at - to))
         };
-        // Each cell that it may change has to be in a register that nothing else
-        // needs, or on the tape.
+        let around = self
+            .inside
+            .filter(|_| self.is_worth_copying(rest, &changes));
+        // Without a copy, each cell that it may change has to be in a register
+        // that nothing else needs, or on the tape.
         let mut i = 0;
-        while let Some(&Cached { at, value, .. }) = self.cells.get(i) {
+        while around.is_none()
+            && let Some(&Cached { at, value, .. }) = self.cells.get(i)
+        {
             if !changes(at) {
                 i += 1;
-                continue;
-            }
-            if let Held(register, _) = value
+            } else if let Held(register, _) = value
                 && self.users[register.index()] == 1
             {
                 self.facts[register.index()].nonzero = false;
@@ -1864,14 +1921,40 @@ impl Compiler<'_> {
         let before = self.state();
         self.find_zero(to);
         self.check_next(rest, item.window, None);
+        let then = if let Some(number) = around {
+            self.around[number].copies = true;
+            Then::Rest(number)
+        } else {
+            Then::Back(self.state(), self.code.position())
+        };
         self.asides.push(Aside {
             jump,
             item,
             rest: rest.to_vec(),
             before,
-            after: self.state(),
-            back: self.code.position(),
+            then,
         });
+    }
+
+    /// Whether a loop that rarely runs should get a copy of the rest of the round.
+    /// Otherwise the code has to forget cells that it changes, even if it doesn't
+    /// run.
+    fn is_worth_copying(&mut self, rest: &Items, changes: &dyn Fn(i32) -> bool) -> bool {
+        let (uses, ..) = self.survey(rest);
+        let forgets = self.cells.iter().any(|cell| {
+            let own = matches!(cell.value, Held(at, _) if self.users[at.index()] == 1);
+            !own && changes(cell.at) && uses.get(cell.at - self.at).is_some()
+        });
+        let sizes = rest.iter().map(|&(kind, item)| match kind {
+            Kind::Loop => self.inspect(item.index as usize).size,
+            _ => 1,
+        });
+        let size: usize = sizes.sum();
+        let worth = forgets && self.copied + size <= COPIES;
+        if worth {
+            self.copied += size;
+        }
+        worth
     }
 
     fn run_aside(&mut self, aside: Aside) {
@@ -1880,8 +1963,7 @@ impl Compiler<'_> {
             item,
             rest,
             before,
-            after,
-            back,
+            then,
         } = aside;
         self.code.land(jump);
         self.set_state(before);
@@ -1893,7 +1975,15 @@ impl Compiler<'_> {
             self.facts[register.index()].nonzero = true;
         }
         let info = self.inspect(item.index as usize);
+        self.inside = None;
         self.run(item, &info, &rest);
+        let (after, back) = match then {
+            Then::Back(after, back) => (after, back),
+            Then::Rest(number) => {
+                self.items(&rest);
+                return self.end_copy(number);
+            }
+        };
         if let Some(place) = self.began.take() {
             self.users[place.index()] -= 1;
         }
@@ -1905,6 +1995,43 @@ impl Compiler<'_> {
         self.check(after.bounds, exit);
         self.restore(&after.cells, &after.facts);
         self.code.jump_to(back);
+    }
+
+    /// Goes on with the next round or after the loop.
+    fn end_copy(&mut self, number: usize) {
+        let Some(end) = self.around[number].end.clone() else {
+            unreachable!("the loop's own code comes first")
+        };
+        let (done, after) = end.done;
+        self.rebase(self.at + end.shift - done.at);
+        self.at = done.at;
+        let again = end.next.is_some().then(|| self.test(self.at, false));
+        let state = self.state();
+        self.find_zero(self.at);
+        self.restore(&done.cells, &done.facts);
+        self.code.jump_to(after);
+        if let Some((next, start)) = end.next
+            && let Some(jump) = again.flatten()
+        {
+            self.code.land(jump);
+            self.set_state(state);
+            self.check(next.bounds, Exit::at(end.step));
+            self.restore(&next.cells, &next.facts);
+            self.code.jump_to(start);
+        }
+    }
+
+    /// Writes the items of a loop's round. Returns the loop's number if there are
+    /// copies that need its [`End`].
+    fn round(&mut self, items: &Items) -> Option<usize> {
+        let number = self.around.len();
+        self.around.push(Around {
+            outer: self.inside.replace(number),
+            ..Around::default()
+        });
+        self.items(items);
+        self.inside = self.around[number].outer;
+        self.around[number].copies.then_some(number)
     }
 
     fn state(&self) -> State {
@@ -2115,9 +2242,10 @@ impl Compiler<'_> {
                 kept.value = Known(0);
             }
         }
-        let facts = self.facts;
+        let (facts, bounds) = (self.facts, self.bounds);
         let start = self.code.position();
-        self.items(items);
+        let copied = self.round(items);
+        let shift = base - self.at;
         self.at = base;
         self.restore(&head, &facts);
         if looped {
@@ -2147,6 +2275,21 @@ impl Compiler<'_> {
         }
         if ends {
             self.find_zero(tested);
+        }
+        if let Some(number) = copied {
+            let next = State {
+                cells: head,
+                facts,
+                bounds,
+                ..self.state()
+            };
+            self.around[number].end = Some(End {
+                shift,
+                next: looped.then_some((next, start)),
+                // All cells are on the tape.
+                step: 0,
+                done: (self.state(), self.code.position()),
+            });
         }
     }
 
@@ -2267,17 +2410,45 @@ impl Compiler<'_> {
                 changes: Vec::new(),
             });
         }
-        self.items(items);
+        let copied = self.round(items);
         self.rebase(self.at + info.shift);
         self.at = 0;
         let lap = self.end_trace();
-        if self.is_zero(0) == Some(true) {
-            // There's never another round.
-            self.flush();
-            return;
+        // Otherwise there's never another round.
+        if self.is_zero(0) != Some(true) {
+            self.go_around(&head, &facts, start, (cells, exit));
         }
-        let last = self.leftover(&head);
-        self.restore(&head, &facts);
+        self.flush();
+        self.end_lap(lap);
+        if let Some(number) = copied {
+            self.forget();
+            self.bounds = (0, 0);
+            let next = State {
+                cells: head,
+                facts,
+                bounds: cells,
+                ..self.state()
+            };
+            self.around[number].end = Some(End {
+                shift: info.shift,
+                next: Some((next, start)),
+                step: info.window.step,
+                done: (self.state(), self.code.position()),
+            });
+        }
+    }
+
+    /// Jumps to the start of a loop that wanders unless its cell is 0 now. The
+    /// code leaves if some of the cells for the next round aren't on the tape.
+    fn go_around(
+        &mut self,
+        head: &[Cached],
+        facts: &[Facts],
+        start: usize,
+        (cells, exit): (Bounds, Exit),
+    ) {
+        let last = self.leftover(head);
+        self.restore(head, facts);
         let (left, right) = self.unsure(cells);
         let near = left.is_none() && right.is_none();
         let jump = if let Some((register, plus, trimmed)) = last {
@@ -2294,8 +2465,6 @@ impl Compiler<'_> {
             if let Some(jump) = jump {
                 self.code.land_at(jump, start);
             }
-            self.flush();
-            self.end_lap(lap);
             return;
         }
         let done = jump;
@@ -2307,8 +2476,6 @@ impl Compiler<'_> {
         if let Some(done) = done {
             self.code.land(done);
         }
-        self.flush();
-        self.end_lap(lap);
     }
 
     /// Notes where an addition of the loop goes.
@@ -2607,10 +2774,13 @@ impl Compiler<'_> {
                 self.code.change(plus, at);
             }
         }
-        if plus == 0 {
+        let find = (self.functions.find)(by);
+        let leaves = plus == 0 && (find.is_some() || !near);
+        if leaves {
             let jump = self.code.jump();
             self.far.push(Far {
                 jump,
+                find,
                 by,
                 before: far,
                 after: ahead,
@@ -2622,9 +2792,7 @@ impl Compiler<'_> {
             self.code.jump_to(top);
         }
         self.end_search(found, ahead);
-        if plus == 0
-            && let Some(far) = self.far.last_mut()
-        {
+        if leaves && let Some(far) = self.far.last_mut() {
             far.back = self.code.position();
         }
     }

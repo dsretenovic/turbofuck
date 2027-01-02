@@ -705,6 +705,12 @@ impl Instructions for Assembler<'_> {
         self.arrive();
     }
 
+    fn call_to_find(&mut self, function: usize) {
+        self.pass(0, POINTER);
+        self.call(function);
+        self.arrive();
+    }
+
     fn returned(&mut self, number: u32) -> Jump {
         if number == 0 {
             // cbz
@@ -783,6 +789,11 @@ impl Instructions for Assembler<'_> {
         self.emit(0xa8c8_7bfd);
         self.emit(0xd65f_03c0);
     }
+}
+
+/// Returns how much code there is. All jumps are as short as they can be.
+pub fn shorten(code: &mut [Unit], _: Vec<(Jump, usize)>) -> usize {
+    code.len()
 }
 
 /// Makes the processor read this code again.
