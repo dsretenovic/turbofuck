@@ -1,4 +1,4 @@
-//! Memory for machine code. Nothing in it can be written and run at the same time.
+//! Memory for machine code.
 
 use std::sync::atomic::AtomicPtr;
 use std::sync::atomic::Ordering::{Acquire, Release};
