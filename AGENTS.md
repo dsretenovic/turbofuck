@@ -50,11 +50,18 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   longer than many programs run, and with a thread elsewhere.
 - A file name on its own skips clap, to start faster. That's a single exception:
   don't extend it, and don't take it as a precedent. clap parses everything else.
-- `src/start.rs` replaces Rust's own start-up on Macs with Apple silicon, where
-  each system function a program links to makes it start later. It looks the
-  functions up when they're first called. `src/memory.rs` supplies a pool for
-  small allocations and the tape. `src/bytes.rs` handles short copies and fills.
-  `build.rs` keeps startup code, drafts and loop routines on separate pages.
+- `src/start/` makes turbofuck start faster. On Macs with Apple silicon, each
+  system function a program links to makes it start later, so `mac.rs` replaces
+  Rust's own start-up and looks the functions up when they're first called. On
+  Linux, `.cargo/config.toml` links the C library statically, and `linux.rs` runs
+  a file name on its own before that library is ready. Until then, some of its
+  functions crash, so `build.rs` lists the ones that turbofuck's own replace.
+  Everything else starts the normal way.
+- `src/memory.rs` supplies a pool for small allocations and the tape, and
+  `src/bytes.rs` handles short copies, fills and comparisons. `build.rs` keeps
+  startup code, drafts and loop routines on separate pages.
+- The Linux releases contain glibc, so `licenses/GLIBC-LICENSE.txt` goes with them.
+  It names the Ubuntu version that the playbook builds them on.
 - `tests/random_programs.rs` compares the engine with an interpreter that takes
   no shortcuts. A new shortcut in the engine needs random programs that use it.
   Set `SEED` and `PROGRAMS` to repeat or extend a run.

@@ -9,7 +9,7 @@ repository = "https://github.com/dsretenovic/turbofuck"
 readme = "README.md"
 keywords = ["brainfuck", "interpreter", "esolang", "cli"]
 categories = ["command-line-utilities", "compilers"]
-exclude = [".github/", ".githooks/", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", "tests/"]
+exclude = [".github/", ".githooks/", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", "licenses/", "tests/"]
 
 [lib]
 name = "turbofuck"
