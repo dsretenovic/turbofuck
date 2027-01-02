@@ -21,7 +21,7 @@ impl Memory {
     /// The system only provides the part that's used.
     const SIZE: usize = 32 << 20;
     /// Each piece of code starts on a new cache line.
-    const ALIGNMENT: usize = 64;
+    pub const ALIGNMENT: usize = 64;
 
     pub fn new() -> Option<Self> {
         let left = LEFT.swap(ptr::null_mut(), Acquire);
@@ -63,8 +63,8 @@ impl Memory {
     }
 
     /// Adds code and returns where it is. The function writes it into the room
-    /// that's left, and returns how much it is, or nothing if there's no code
-    /// after all.
+    /// that's left, at least a cache line, and returns how much it is, or nothing
+    /// if there's no code after all.
     pub fn add<T>(
         &mut self,
         write: impl FnOnce(&mut [Unit]) -> Option<(usize, T)>,
@@ -74,6 +74,9 @@ impl Memory {
             return None;
         }
         let left = (Self::SIZE - self.used) / size_of::<Unit>();
+        if left == 0 {
+            return None;
+        }
         // SAFETY: all of this is in the block, and nobody else knows of it yet.
         unsafe {
             let place = self.start.add(self.used);
@@ -245,6 +248,7 @@ mod system {
 mod tests {
     use std::cell::Cell;
 
+    use super::Memory;
     use crate::machine::{Settings, run};
     use crate::program::Program;
 
@@ -257,6 +261,14 @@ mod tests {
         let n = UNTIL_FULL.get();
         UNTIL_FULL.set(n.saturating_sub(1));
         n == 1
+    }
+
+    #[test]
+    fn nobody_writes_into_full_memory() {
+        let mut memory = Memory::new().unwrap();
+        // That leaves less than a line.
+        assert!(memory.add(|room| Some((room.len() - 1, ()))).is_some());
+        assert!(memory.add(|_| Some((0, ()))).is_none());
     }
 
     #[test]

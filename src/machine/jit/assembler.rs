@@ -454,3 +454,6 @@ impl Assembler<'_> {
         stop
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -320,10 +320,12 @@ impl Random {
         choices[self.below(choices.len())]
     }
 
-    /// One command, up to three times.
+    /// One command, up to three times. Once in a while it's enough for a number that
+    /// doesn't fit in a byte.
     fn repeat(&mut self, commands: &[u8], source: &mut Vec<u8>) {
         let command = self.pick(commands);
-        source.extend(std::iter::repeat_n(command, 1 + self.below(3)));
+        let more = if self.below(200) == 0 { 300 } else { 3 };
+        source.extend(std::iter::repeat_n(command, 1 + self.below(more)));
     }
 
     /// A loop that adds to cells around it, such as `[->++<]`. Now and then it
@@ -450,16 +452,19 @@ impl Random {
         source.push(b']');
     }
 
-    /// A loop that changes more cells than a processor has registers.
+    /// A loop that changes more cells than a processor has registers, or clears even
+    /// more.
     fn wide_loop(&mut self, depth: usize, source: &mut Vec<u8>) {
         source.extend_from_slice(b"[-");
         let (most, cells) = self.pick(&[(8, 30), (30, 30), (90, 30), (90, 70)]);
+        let clears = self.below(4) == 0;
         let mut at = 0;
         for _ in 0..1 + self.below(most) {
             let to = 1 + self.below(cells) as isize;
             self.shift(to - at, source);
             at = to;
             match self.below(9) {
+                _ if clears && self.below(8) > 0 => source.extend_from_slice(b"[-]"),
                 0..=3 => self.repeat(b"+-", source),
                 4 => source.extend_from_slice(b"[-]"),
                 5 => source.extend_from_slice(b"[-]+"),
@@ -1655,6 +1660,42 @@ fn rounds_take_ways_that_depend_on_random_digits() {
     }
     println!("{finished} finished, {stopped} left the tape");
     assert!(finished > programs / 100, "only {finished} finished");
+}
+
+/// A digit gets the larger or the smaller of the two that there are, or the other
+/// one, if some digits around it are 2.
+#[test]
+fn rounds_choose_digits_for_the_places_around_them() {
+    let (mut random, _) = start(0x6c61_7267_6572_2121);
+    let changes = [
+        ">>[-]++<<",
+        ">>[-]+<<",
+        ">>[-]++>>[-]+<<<<",
+        ">>>>[-]+<<[-]++<<",
+        ">>-[>]++[<]>>[-]<<<",
+        ">>-[>>[-]++<<>]+[<]>>[[-]<+>]<<<",
+        ">>-[>>[-]+<<>]+[<]>>[[-]<+>]<<<",
+    ];
+    for change in changes {
+        // This goes over the same places again and again.
+        let round = format!("[-[{change}>]+[<]>>[[-]<+>]<<<]");
+        let source = format!(",>>>>,[>>,]<<[<<]<<[>>>>[>>]<<{round}<<-]>>>>[.>>]");
+        let turned = [b">".repeat(1000), mirror(source.as_bytes())].concat();
+        for twos in [2, 3, 5] {
+            let digits = (0..150).map(|_| 1 + u8::from(random.below(twos) == 0));
+            let input: Vec<u8> = [40].into_iter().chain(digits).collect();
+            for cell_size in [CellSize::Bits8, CellSize::Bits16, CellSize::Bits32] {
+                for source in [source.as_bytes(), &turned] {
+                    let settings = Settings {
+                        cell_size,
+                        ..Settings::default()
+                    };
+                    let ending = compare(source, &input, &settings, 1_000_000);
+                    assert_eq!(ending, Some(Ending::Finished));
+                }
+            }
+        }
+    }
 }
 
 /// Along a list, a path can look at more cells than there are registers left. The

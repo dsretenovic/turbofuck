@@ -43,6 +43,8 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   and `arm64.rs` and `x86_64.rs` only have registers and instructions. Nothing else
   in the JIT depends on the processor. A function that machine code calls has to be
   in `native!`, so that it gets its arguments in the same way on all systems.
+  `assembler/tests.rs` runs each instruction on its own, so a new one needs a case
+  there.
 - `src/cli.rs` reads the options and draws the help, `src/console.rs` is the
   program's input and output, and `src/update.rs` is `turbofuck update`.
 - What a program prints goes out in blocks. The program fills them by itself, and
