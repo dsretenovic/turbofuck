@@ -194,13 +194,13 @@ fn run_file(file: &Path, settings: &Settings) -> Result<(), Failure> {
     let program =
         Program::parse(&source).map_err(|brackets| unmatched(&brackets, file, &source))?;
     // The process is about to end, which frees a large program much faster than
-    // going through all its parts.
+    // going through all its parts. Short ones end sooner without the code for that.
     let mut program = ManuallyDrop::new(program);
     machine::run(
         &mut program,
         settings,
-        &mut console::input(),
-        &mut *console::output(),
+        Box::leak(console::input()),
+        Box::leak(console::output()),
     )
     .or_else(|stop| stopped(stop, file, &source, settings))
 }
