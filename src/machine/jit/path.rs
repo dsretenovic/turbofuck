@@ -10,6 +10,7 @@
 //! it for a few rounds, on a copy of the cells.
 
 use super::assembler::Register;
+use super::blend::{Blend, Change, Samples};
 use super::compiler::SPARE;
 use crate::program::nest::{Cells, Item, Kind, Nest, Value, ordered};
 use crate::program::{Action, Program, Step};
@@ -85,6 +86,8 @@ pub enum Paths {
         long: bool,
     },
     Few(Box<Few>),
+    /// One round can do what most of them do.
+    Blend(Box<Blend>),
     /// There are too many, they are too long, or they lead somewhere else.
     Many,
 }
@@ -126,6 +129,8 @@ pub enum Best {
     Paths,
     /// Its paths, and all of the loop for other rounds.
     Both,
+    /// A round for most of its paths, and all of the loop for others.
+    Blend,
     /// All of the loop.
     Loop,
 }
@@ -139,11 +144,23 @@ impl Paths {
         }
     }
 
+    /// Whether a [`Blend`] may be better for this loop than what's known so far. To
+    /// do many rounds at once is even better.
+    pub fn may_blend(&self, nest: &Nest) -> bool {
+        match self {
+            Self::New { .. } => true,
+            Self::Few(few) => !few.repeats,
+            Self::Blend(_) => false,
+            Self::Many => matches!(Self::of(nest), Self::New { .. }),
+        }
+    }
+
     pub fn best(&self) -> Best {
         match self {
             Self::Few(few) if few.repeats && !few.others => Best::Paths,
             // It takes a while to get all cells into registers.
             Self::Few(few) if few.repeats || few.long => Best::Both,
+            Self::Blend(_) => Best::Blend,
             _ => Best::Loop,
         }
     }
@@ -153,7 +170,7 @@ impl Paths {
         match self {
             Self::New { long } => *long = true,
             Self::Few(few) => few.long = true,
-            Self::Many => {}
+            Self::Blend(_) | Self::Many => {}
         }
     }
 
@@ -161,7 +178,7 @@ impl Paths {
         match self {
             Self::New { long } => *long,
             Self::Few(few) => few.long,
-            Self::Many => false,
+            Self::Blend(_) | Self::Many => false,
         }
     }
 
@@ -170,7 +187,7 @@ impl Paths {
         match self {
             Self::New { .. } => true,
             Self::Few(few) => few.repeats || few.long || few.rounds < TRIES,
-            Self::Many => false,
+            Self::Blend(_) | Self::Many => false,
         }
     }
 
@@ -357,7 +374,8 @@ impl<'a> Round<'a> {
     }
 
     /// Follows the round to its end, unless it takes too long or needs a cell that
-    /// isn't there. Also returns how many steps it takes.
+    /// isn't there. Also returns how many steps it takes. The path is only of use
+    /// by itself if the round ends where it began.
     fn follow(&mut self, program: &Program, nest: &Nest) -> Option<(Path, usize)> {
         let mut i = nest.start + 1;
         let mut left = STEPS;
@@ -414,13 +432,10 @@ impl<'a> Round<'a> {
             }
             i += 1;
         }
-        if self.at != 0 {
-            return None;
-        }
         self.changed = self.changes();
         let path = Path {
             items: ordered(&self.changed)?,
-            many: self.many(),
+            many: self.many().filter(|_| self.at == 0),
         };
         Some((path, STEPS - left))
     }
@@ -540,6 +555,17 @@ impl<'a> Round<'a> {
             .collect()
     }
 
+    /// The same as numbers, unless there's more to it.
+    fn simple_changes(&self) -> Option<Vec<(i32, Change)>> {
+        let changed = self.changed.iter();
+        let changes = changed.map(|&(at, ref value)| match *value.terms.0 {
+            [] => Some((at, Change::Set(value.plus & self.mask))),
+            [(cell, 1)] if cell == at => Some((at, Change::Add(value.plus & self.mask))),
+            _ => None,
+        });
+        changes.collect()
+    }
+
     /// What rounds on this path do together, if there can be more than one.
     fn many(&self) -> Option<Many> {
         let mut many = Many::default();
@@ -583,23 +609,34 @@ impl<'a> Round<'a> {
     }
 }
 
+/// Those of a loop.
+fn samples(all: &mut [(usize, Samples)], nest: usize) -> Option<&mut Samples> {
+    let mut samples = all.iter_mut().filter(|&&mut (sampled, _)| sampled == nest);
+    samples.next().map(|(_, samples)| samples)
+}
+
 /// Follows a program for a while to see which paths its loops take.
 pub struct Explorer<'a> {
     pub program: &'a Program<'a>,
     /// By nest.
     pub paths: &'a mut [Paths],
+    /// The rounds of loops that go around for long.
+    pub samples: Vec<(usize, Samples)>,
     /// For how many loops more rounds could make a difference.
     pub open: usize,
     /// A copy of some cells, and where the pointer is among them.
     pub cells: Vec<u32>,
     pub at: usize,
     pub mask: u32,
-    /// How many more steps it can take.
+    /// How many more steps it can take, and how many it can get for samples.
     pub left: usize,
+    pub more: usize,
 }
 
 /// How many steps take about as long as it takes to look closely at one.
 const CLOSELY: usize = 8;
+/// How many more steps a sample is worth.
+const SAMPLE: usize = 512;
 
 impl Explorer<'_> {
     /// Looks at a loop from the beginning of a round until it ends, and at the
@@ -616,7 +653,7 @@ impl Explorer<'_> {
     /// Follows the rounds of a loop until it ends, and returns whether it did.
     fn rounds(&mut self, nest: usize) -> Option<bool> {
         while self.cells[self.at] != 0 {
-            if !self.paths[nest].is_open() {
+            if !self.is_open(nest) {
                 return Some(false);
             }
             let (mask, own) = (self.mask, self.at);
@@ -627,9 +664,26 @@ impl Explorer<'_> {
                     return None;
                 }
                 self.paths[nest].miss();
+                if let Some(samples) = samples(&mut self.samples, nest) {
+                    samples.lose();
+                }
                 self.close(nest)?;
                 return Some(false);
             };
+            if let Some(samples) = samples(&mut self.samples, nest)
+                && samples.is_open()
+            {
+                let more = self.more.min(SAMPLE);
+                self.more -= more;
+                self.left += more;
+                let cell = |at: i32| {
+                    let place = own.checked_add_signed(at as isize);
+                    let cell = place.and_then(|place| round.cells.get(place));
+                    cell.copied().unwrap_or(0)
+                };
+                let changes = || round.simple_changes();
+                samples.add(&round.tests, changes, round.bounds, round.at, cell);
+            }
             let mut changes: Vec<(i32, u32)> = Vec::new();
             if let Some(many) = &path.many {
                 let rounds = many.rounds(mask, |cell| round.before(cell));
@@ -642,11 +696,17 @@ impl Explorer<'_> {
                 let changed = round.changed.iter();
                 changes.extend(changed.map(|&(at, ref value)| (at, round.number(value))));
             }
-            self.paths[nest].add(&round, path);
-            self.close(nest)?;
+            let shift = round.at;
+            if shift == 0 {
+                self.paths[nest].add(&round, path);
+            } else {
+                self.paths[nest].miss();
+            }
             for (at, number) in changes {
                 self.cells[own.wrapping_add_signed(at as isize)] = number & mask;
             }
+            self.at = own.wrapping_add_signed(shift as isize);
+            self.close(nest)?;
             self.left = self.left.checked_sub(CLOSELY * steps)?;
         }
         if let Paths::Few(few) = &mut self.paths[nest] {
@@ -655,9 +715,15 @@ impl Explorer<'_> {
         Some(true)
     }
 
+    /// Whether more rounds of a loop could make a difference.
+    fn is_open(&self, nest: usize) -> bool {
+        let mut samples = self.samples.iter().filter(|&&(sampled, _)| sampled == nest);
+        self.paths[nest].is_open() || samples.any(|(_, samples)| samples.is_open())
+    }
+
     /// Notes if an open loop isn't any more. Returns nothing if it was the last.
     fn close(&mut self, nest: usize) -> Option<()> {
-        self.open -= usize::from(!self.paths[nest].is_open());
+        self.open -= usize::from(!self.is_open(nest));
         (self.open > 0).then_some(())
     }
 
@@ -770,11 +836,13 @@ mod tests {
         let mut explorer = Explorer {
             program: &program,
             open: paths.iter().filter(|paths| paths.is_open()).count(),
+            samples: Vec::new(),
             paths: &mut paths,
             cells: cells.to_vec(),
             at,
             mask: 0xff,
             left: 10_000,
+            more: 0,
         };
         explorer.explore(nest.unwrap());
         let cells = explorer.cells;

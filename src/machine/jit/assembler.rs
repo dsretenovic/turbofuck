@@ -80,6 +80,14 @@ pub struct Assembler<'a> {
     jumps: Option<Vec<(Jump, usize)>>,
 }
 
+/// How to make one value of two, bit by bit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Bits {
+    And,
+    Or,
+    Xor,
+}
+
 /// What only the processor's own file can write.
 pub trait Instructions {
     /// Loads a trimmed value from the cell at this distance from the pointer.
@@ -101,6 +109,10 @@ pub trait Instructions {
     fn minus(&mut self, to: Register, from: Register, plus: u32);
     /// Clears the bits above the size of a cell.
     fn trim(&mut self, to: Register, from: Register);
+    fn combine(&mut self, bits: Bits, to: Register, a: Register, b: Register);
+    /// `to` is 0 if the sum of a register and a number is 0 for a cell, and
+    /// otherwise 1.
+    fn answer(&mut self, to: Register, value: Register, plus: u32, trimmed: bool);
 
     /// `to = a + b`, also if that's more than fits in a cell. Both are trimmed.
     fn sum_up(&mut self, to: Register, a: Register, b: Register);
@@ -132,6 +144,12 @@ pub trait Instructions {
     fn exceeds(&mut self, sum: Register) -> Jump;
     /// Jumps if a trimmed value is less than a small number.
     fn is_below(&mut self, value: Register, number: u32) -> Jump;
+    /// Jumps if the 32 bits of a register are more than a number.
+    fn is_above(&mut self, value: Register, number: u32) -> Jump;
+    /// Jumps if one trimmed value is less than another one.
+    fn is_less(&mut self, a: Register, b: Register) -> Jump;
+    /// Jumps if some bit is 1 in both registers.
+    fn meet(&mut self, a: Register, b: Register) -> Jump;
     fn jump(&mut self) -> Jump;
     fn land_at(&mut self, jump: Jump, position: usize);
     /// Lets a jump that has to go further than [`REACH`] lead to another one
@@ -300,6 +318,9 @@ impl<'a> Assembler<'a> {
     /// Forgets the code from here on. No jump may lead there.
     pub fn go_back_to(&mut self, position: usize) {
         self.count = position - self.start;
+        if let Some(jumps) = &mut self.jumps {
+            jumps.retain(|(jump, _)| jump.0 < position);
+        }
     }
 
     fn emit(&mut self, unit: Unit) {

@@ -10,7 +10,8 @@ use std::cmp::Reverse;
 use std::rc::Rc;
 
 use super::MARGIN;
-use super::assembler::{Assembler, Instructions, Jump, Register, Unit};
+use super::assembler::{Assembler, Bits, Instructions, Jump, Register, Unit};
+use super::blend::{Blend, Effect, Head, Number, Range};
 use super::path::{Best, Few, Limit, Many, Path, Paths, Test, Tree};
 use crate::program::nest::{self, Item, Kind, Long, Window};
 use crate::program::{Action, Division, Program};
@@ -379,6 +380,8 @@ pub struct Compiler<'a> {
     /// the tape is needed once.
     users: [u8; Register::COUNT],
     facts: [Facts; Register::COUNT],
+    /// Whether a cell had to make way that code further on expects where it was.
+    crowded: bool,
     /// Where the program's pointer is, as seen from its register.
     at: i32,
     /// The cells that surely are on the tape. If nothing is known about an end,
@@ -434,6 +437,7 @@ impl<'a> Compiler<'a> {
             cells: Vec::new(),
             users: [0; Register::COUNT],
             facts: [Facts::default(); Register::COUNT],
+            crowded: false,
             at: 0,
             bounds: (0, 0),
             began: None,
@@ -659,10 +663,12 @@ impl Compiler<'_> {
                 uses.read(info.total);
                 uses.reach(0, bounds(info.window));
                 info.uses = Some(uses);
-            } else if let Paths::Few(few) = paths
-                && info.best == Best::Both
-            {
-                info.size += few.size();
+            } else {
+                info.size += match paths {
+                    Paths::Few(few) if info.best == Best::Both => few.size(),
+                    Paths::Blend(blend) if info.best == Best::Blend => blend.size(),
+                    _ => 0,
+                };
             }
         }
         let info = Rc::new(info);
@@ -1037,6 +1043,7 @@ impl Compiler<'_> {
             .filter(|&i| in_register(&self.cells[i]))
             .min_by_key(|&i| (self.cells[i].fixed, self.cells[i].used));
         let Some(i) = oldest else { return false };
+        self.crowded |= self.cells[i].fixed;
         self.save(i);
         self.drop(i);
         true
@@ -1769,6 +1776,14 @@ impl Compiler<'_> {
         if let Some(jump) = outside {
             self.code.land(jump);
         }
+        self.any_round(info, start);
+        self.code.land(done);
+        self.bounds = (0, 0);
+    }
+
+    /// Runs one round of a loop that wanders, whichever path that takes. If there's
+    /// another one, it goes on at `start`. The tape is up to date both times.
+    fn any_round(&mut self, info: &Info, start: usize) {
         self.bounds = (0, 0);
         let outer = (self.again.take(), self.shift);
         self.shift = info.shift;
@@ -1783,8 +1798,289 @@ impl Compiler<'_> {
             self.code.land_at(jump, start);
         }
         self.forget();
-        self.code.land(done);
+    }
+
+    /// Runs a loop whose rounds mostly take the paths of a blend. During any other
+    /// one, all cells are on the tape. The same is true for the pointer and the
+    /// tape as for [`Self::wander`]. Without enough registers, there's no code and
+    /// nothing has changed.
+    fn follow_blend(&mut self, info: &Info, blend: &Blend) -> bool {
+        let (first, failed) = (self.state(), self.code.failed);
+        self.forget();
+        self.crowded = false;
+        let start = self.code.position();
         self.bounds = (0, 0);
+        let (left, right) = self.unsure(blend.bounds);
+        let mut outside: Vec<Jump> = Vec::new();
+        outside.extend(self.code.check(left, right, true));
+        self.reached(blend.bounds);
+        for head in &blend.heads {
+            let base = head.range.map_or(0, Range::base);
+            let Held(register, _) = self.value(head.at, &[]) else {
+                unreachable!("nothing is known about it yet")
+            };
+            self.bring(register, Held(register, base.wrapping_neg()));
+            self.note(head.at, Held(register, base), head.changed);
+            if !head.new {
+                outside.extend(self.expect(head));
+            }
+            if head.range.is_none() {
+                self.facts[register.index()].trimmed = head.tested;
+            }
+            if let Some(i) = self.find(head.at) {
+                self.cells[i].fixed = true;
+            }
+        }
+        let before = self.state();
+        let round = self.code.position();
+
+        let mut other = self.blend(blend);
+        if self.crowded || self.code.failed {
+            self.code.go_back_to(start);
+            self.code.failed = failed;
+            self.set_state(first);
+            return false;
+        }
+        self.rebase(blend.shift);
+        self.at = 0;
+        for head in blend.heads.iter().filter(|head| !head.new) {
+            self.settle(head);
+        }
+        self.restore(&before.cells, &before.facts);
+        // If the cell is new, the next round may find out that the loop has ended.
+        let done = match self.find(0) {
+            _ if blend.goes_on() => None,
+            Some(_) => self.test(0, true),
+            None => Some(self.code.look_for(0, 0)),
+        };
+        let (left, right) = self.unsure(blend.bounds);
+        if let Some(jump) = self.code.check(left, right, false) {
+            self.code.land_at(jump, round);
+            other.push(self.code.jump());
+        } else {
+            self.code.jump_to(round);
+        }
+        let done = done.map(|jump| {
+            self.code.land(jump);
+            self.flush();
+            self.code.jump()
+        });
+
+        for jump in other {
+            self.code.land(jump);
+        }
+        self.set_state(before);
+        self.flush();
+        self.forget();
+        let ends = blend.own().is_some_and(|own| own.new) && blend.goes_on();
+        let ended = ends.then(|| self.code.look_for(0, 0));
+        for jump in outside {
+            self.code.land(jump);
+        }
+        self.any_round(info, start);
+        for jump in done.into_iter().chain(ended) {
+            self.code.land(jump);
+        }
+        self.bounds = (0, 0);
+        #[cfg(test)]
+        super::tests::WROTE_BLEND.set(true);
+        true
+    }
+
+    /// Jumps if a cell that comes from the tape doesn't have a value that a blend
+    /// needs. The compiler knows that it does then.
+    fn expect(&mut self, head: &Head) -> Option<Jump> {
+        let range = head.range?;
+        let Held(register, base) = self.value(head.at, &[]) else {
+            return None;
+        };
+        if let Some(number) = range.number() {
+            let jump = self.code.test(register, number.wrapping_neg(), true, false);
+            self.note(head.at, Known(number), head.changed);
+            return Some(jump);
+        }
+        let least = range.least - base;
+        let mut place = register;
+        if least > 0 {
+            place = Register::SPARE;
+            self.code.add(place, register, least.wrapping_neg());
+        }
+        let jump = self.code.is_above(place, range.most - range.least);
+        self.facts[register.index()] = Facts {
+            trimmed: true,
+            nonzero: least > 0,
+        };
+        Some(jump)
+    }
+
+    /// Makes the register of a cell hold what it does when a round of a blend
+    /// begins.
+    fn settle(&mut self, head: &Head) {
+        let (Some(range), Some(i)) = (head.range, self.find(head.at)) else {
+            return;
+        };
+        let Cached { value, dirty, .. } = self.cells[i];
+        let Held(mut register, plus) = value else {
+            return;
+        };
+        if plus != range.base() {
+            let to = self.target(head.at, &[register]);
+            self.bring(to, Held(register, plus.wrapping_sub(range.base())));
+            self.note(head.at, Held(to, range.base()), dirty);
+            register = to;
+        }
+        self.facts[register.index()].trimmed = true;
+    }
+
+    /// Does what a round on any path of a blend does, except for moving the pointer.
+    /// The jumps are taken if the round has to take another path. Nothing has changed
+    /// then.
+    fn blend(&mut self, blend: &Blend) -> Vec<Jump> {
+        let mut other = Vec::new();
+        for head in blend.heads.iter().filter(|head| head.new) {
+            other.extend(self.expect(head));
+        }
+        for &(test, zero) in &blend.tests {
+            let (register, plus, trimmed) = self.tested(test);
+            other.push(self.code.test(register, plus, trimmed, zero));
+        }
+        // The registers of the numbers, and how often they're still needed.
+        let mut numbers: Vec<(Register, usize)> = Vec::new();
+        for &(number, uses) in &blend.numbers {
+            if uses == 0 {
+                numbers.push((Register::new(0), 0));
+                continue;
+            }
+            let register = match number {
+                Number::Bit(at) => self.tested(Test { cell: at, plus: 0 }).0,
+                Number::Sum(test) => {
+                    let (register, plus, trimmed) = self.tested(test);
+                    let to = self.register(&[register]);
+                    self.code.answer(to, register, plus, trimmed);
+                    to
+                }
+                Number::Both(a, b) => {
+                    let parts = [a, b].map(|i| self.take_number(&mut numbers, i));
+                    let to = self.register_of(&parts);
+                    self.code.combine(Bits::And, to, parts[0], parts[1]);
+                    to
+                }
+                Number::Without(a, b) => {
+                    let parts = [a, b].map(|i| self.take_number(&mut numbers, i));
+                    let to = self.register_of(&parts);
+                    self.code.subtract(to, parts[0], parts[1]);
+                    to
+                }
+                Number::Not(a) => {
+                    let from = self.take_number(&mut numbers, a);
+                    let to = self.register_of(&[from]);
+                    self.code.minus(to, from, self.mask);
+                    to
+                }
+            };
+            if !matches!(number, Number::Bit(_)) {
+                self.facts[register.index()] = Facts {
+                    trimmed: true,
+                    nonzero: false,
+                };
+            }
+            self.users[register.index()] += 1;
+            numbers.push((register, uses));
+        }
+        for limit in &blend.limits {
+            let number = self.take_number(&mut numbers, limit.number);
+            let reached = self.take_number(&mut numbers, limit.reached);
+            other.push(if limit.wrong {
+                self.code.meet(number, reached)
+            } else {
+                self.code.is_less(number, reached)
+            });
+        }
+        let mut effects: Vec<_> = blend.effects.iter().collect();
+        while !effects.is_empty() {
+            // A register can change in place if no number needs what it holds.
+            let alone = effects.iter().position(|(at, _)| self.is_alone(*at));
+            let &(at, ref effect) = effects.remove(alone.unwrap_or(0));
+            match effect {
+                Effect::Set(sum) | Effect::Add(sum) => {
+                    if let Effect::Set(_) = effect {
+                        self.put(at, Known(0));
+                    }
+                    for &(i, times) in &sum.terms.0 {
+                        let from = self.take_number(&mut numbers, i as usize);
+                        self.mix_in(at, from, times, 0);
+                    }
+                    self.add(at, sum.plus);
+                }
+                Effect::Flip(None) => self.turn(at, None, &[]),
+                Effect::Flip(Some(i)) => {
+                    let by = self.take_number(&mut numbers, *i);
+                    self.turn(at, Some(by), &[Bits::Xor]);
+                }
+                Effect::Raise(i) => {
+                    let by = self.take_number(&mut numbers, *i);
+                    self.turn(at, Some(by), &[Bits::Or]);
+                }
+                Effect::Lower(i) => {
+                    let by = self.take_number(&mut numbers, *i);
+                    self.turn(at, Some(by), &[Bits::Or, Bits::Xor]);
+                }
+            }
+        }
+        other
+    }
+
+    /// Whether nothing else needs the register of a cell.
+    fn is_alone(&self, at: i32) -> bool {
+        self.find(at).is_none_or(|i| match self.cells[i].value {
+            Held(register, _) => self.users[register.index()] == 1,
+            Known(_) => true,
+        })
+    }
+
+    /// The register of a cell that a test asks about, and what to add to it.
+    fn tested(&mut self, test: Test) -> (Register, u32, bool) {
+        let Held(register, plus) = self.value(test.cell, &[]) else {
+            unreachable!("the answer isn't known yet")
+        };
+        let trimmed = self.facts[register.index()].trimmed;
+        (register, plus.wrapping_add(test.plus), trimmed)
+    }
+
+    /// The register of a number of a blend, which is free after its last use.
+    fn take_number(&mut self, numbers: &mut [(Register, usize)], i: usize) -> Register {
+        let (register, uses) = &mut numbers[i];
+        *uses -= 1;
+        if *uses == 0 {
+            self.users[register.index()] -= 1;
+        }
+        *register
+    }
+
+    /// A register for what's made of these, which can be one of them if nothing
+    /// else needs it.
+    fn register_of(&mut self, parts: &[Register]) -> Register {
+        let free = parts.iter().find(|part| self.users[part.index()] == 0);
+        free.copied().unwrap_or_else(|| self.register(parts))
+    }
+
+    /// Changes a cell whose register holds 0 or 1: to the opposite, or together
+    /// with a number that's one of them too.
+    fn turn(&mut self, at: i32, by: Option<Register>, all: &[Bits]) {
+        let Held(mut register, base) = self.value(at, &[]) else {
+            unreachable!("it has two values")
+        };
+        let taken = [register, by.unwrap_or(register)];
+        let to = self.target(at, &taken);
+        let Some(by) = by else {
+            self.code.minus(to, register, self.mask);
+            return self.put(at, Held(to, base));
+        };
+        for &bits in all {
+            self.code.combine(bits, to, register, by);
+            register = to;
+        }
+        self.put(at, Held(to, base));
     }
 
     /// Does as many rounds at once as can take the same path.
@@ -2328,8 +2624,12 @@ impl Compiler<'_> {
     /// Runs a loop that can end somewhere else. The pointer's register is at its
     /// cell, which isn't 0, and the tape is up to date. That's also so afterwards.
     fn wander(&mut self, info: &Info, nest: usize) {
-        if info.best == Best::Both {
-            return self.follow_mostly(info, nest);
+        match &self.paths[nest] {
+            _ if info.best == Best::Both => return self.follow_mostly(info, nest),
+            Paths::Blend(blend) if info.best == Best::Blend && self.follow_blend(info, blend) => {
+                return;
+            }
+            _ => {}
         }
         let mut again = None;
         if let Some((Kind::Resume, _)) = info.items.first()

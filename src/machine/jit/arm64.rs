@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use super::{Assembler, Instructions, Jump, Register};
+use super::{Assembler, Bits, Instructions, Jump, Register};
 
 /// All instructions are this long, and a jump is one of them.
 pub type Unit = u32;
@@ -70,6 +70,7 @@ const EQUAL: u32 = 0;
 const DIFFERENT: u32 = 1;
 const AT_LEAST: u32 = 2;
 const LESS: u32 = 3;
+const MORE: u32 = 8;
 const POSITIVE: u32 = 12;
 
 /// How much of the stack the code needs, for the registers that belong to its
@@ -332,6 +333,33 @@ impl Instructions for Assembler<'_> {
         }
     }
 
+    fn combine(&mut self, bits: Bits, to: Register, a: Register, b: Register) {
+        let instruction = match bits {
+            Bits::And => 0x0a00_0000,
+            Bits::Or => 0x2a00_0000,
+            Bits::Xor => 0x4a00_0000,
+        };
+        self.with(instruction, to.number(), a.number(), b.number());
+    }
+
+    fn answer(&mut self, to: Register, value: Register, plus: u32, trimmed: bool) {
+        let mut value = value.number();
+        let mut trimmed = trimmed || self.scale == 2;
+        let mut wanted = self.trimmed(plus.wrapping_neg());
+        if wanted > PART || wanted != 0 && !trimmed {
+            self.sum(A, value, plus);
+            (value, trimmed, wanted) = (A, self.scale == 2, 0);
+        }
+        // cmp or tst, and then cset
+        let compare = match self.scale {
+            _ if trimmed => 0x7100_001f | wanted << 10,
+            0 => 0x7200_1c1f,
+            _ => 0x7200_3c1f,
+        };
+        self.emit(compare | value << 5);
+        self.emit(0x1a9f_07e0 | (DIFFERENT ^ 1) << 12 | to.number());
+    }
+
     fn sum_up(&mut self, to: Register, a: Register, b: Register) {
         self.with(0x8b00_0000, to.number(), a.number(), b.number());
     }
@@ -429,6 +457,27 @@ impl Instructions for Assembler<'_> {
         debug_assert!(number <= PART);
         self.emit(0x7100_001f | number << 10 | value.number() << 5);
         self.jump_if(LESS)
+    }
+
+    fn is_above(&mut self, value: Register, number: u32) -> Jump {
+        if number <= PART {
+            self.emit(0x7100_001f | number << 10 | value.number() << 5);
+        } else {
+            self.number(A, number);
+            self.compare_cells(value.number(), A);
+        }
+        self.jump_if(MORE)
+    }
+
+    fn is_less(&mut self, a: Register, b: Register) -> Jump {
+        self.compare_cells(a.number(), b.number());
+        self.jump_if(LESS)
+    }
+
+    fn meet(&mut self, a: Register, b: Register) -> Jump {
+        // tst
+        self.with(0x6a00_0000, ZERO, a.number(), b.number());
+        self.jump_if(DIFFERENT)
     }
 
     fn jump(&mut self) -> Jump {
