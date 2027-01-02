@@ -959,38 +959,30 @@ mod tests {
         // empties the cell after it into one that's 11 further to the left.
         let rows = ">>>>+".repeat(8);
         let empty = format!("[-{}+{}]", "<".repeat(11), ">".repeat(11));
-        for (around, round) in [
-            // To the right from the first of them, and back.
-            (">>>>{}<<<<[<<<<]", format!("[>{empty}>>>]")),
-            // To the left from the last one.
-            (">>>>[>>>>]<<<<{}", format!("[>{empty}<<<<<]")),
-        ] {
-            let around = around.replace("{}", &round);
-            for print in ["", "."] {
-                // Before each of 100 runs, the sixth of these cells gets 2.
-                let fill = format!("{}++{}", ">".repeat(25), "<".repeat(25));
-                let source = format!(
-                    "{rows}[<<<<]>{}[-<{fill}{around}>{print}]{}.",
-                    "+".repeat(100),
-                    ">".repeat(13)
-                );
-                let mut program = Program::parse(source.as_bytes()).unwrap();
-                program.patience = Patience {
-                    draft: 0,
-                    worth: 0,
-                    first: 0,
-                    rounds: 0,
-                    ..Patience::default()
-                };
-                RAN_OPTIMIZED.set(false);
-                EXITS.set(0);
-                let mut output = Vec::new();
-                let settings = Settings::default();
-                run(&mut program, &settings, &mut &[][..], &mut output).unwrap();
-                assert_eq!(output.last(), Some(&200), "{source}");
-                assert!(RAN_OPTIMIZED.get());
-                assert!(EXITS.get() < 5, "{} exits from {source}", EXITS.get());
-            }
+        for print in ["", "."] {
+            // Before each of 100 runs, the sixth of these cells gets 2.
+            let fill = format!("{}++{}", ">".repeat(25), "<".repeat(25));
+            let source = format!(
+                "{rows}[<<<<]>{}[-<{fill}>>>>[>{empty}>>>]<<<<[<<<<]>{print}]{}.",
+                "+".repeat(100),
+                ">".repeat(13)
+            );
+            let mut program = Program::parse(source.as_bytes()).unwrap();
+            program.patience = Patience {
+                draft: 0,
+                worth: 0,
+                first: 0,
+                rounds: 0,
+                ..Patience::default()
+            };
+            RAN_OPTIMIZED.set(false);
+            EXITS.set(0);
+            let mut output = Vec::new();
+            let settings = Settings::default();
+            run(&mut program, &settings, &mut &[][..], &mut output).unwrap();
+            assert_eq!(output.last(), Some(&200), "{source}");
+            assert!(RAN_OPTIMIZED.get());
+            assert!(EXITS.get() < 5, "{} exits from {source}", EXITS.get());
         }
     }
 }
