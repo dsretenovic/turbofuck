@@ -16,7 +16,12 @@ channels = ["homebrew", "installers", "crates-io"]
 files = ["LICENSE", "README.md", "licenses/GLIBC-LICENSE.txt"]
 
 [release.smoke]
-all = ["{bin} tests/fixtures/2020-post.bf | cmp - tests/fixtures/2020-post.stdout"]
+all = [
+    "{bin} tests/fixtures/2020-post.bf | cmp - tests/fixtures/2020-post.stdout",
+    # An interpreter that's written in Brainfuck gets to both stages of machine code. Nothing
+    # else runs the JIT on an Intel Mac before a release.
+    "{bin} --no-jit tests/programs/cristofani/sierpinski.b > {dir}/triangle && (cat tests/programs/cristofani/sierpinski.b; echo '!') | {bin} tests/programs/cristofani/dbfi.b | cmp - {dir}/triangle",
+]
 # The Linux executable carries glibc (.cargo/config.toml), so it must not need any libraries.
 linux = ["! ldd {bin}"]
 # turbofuck.exe carries the Visual C++ runtime (.cargo/config.toml), so it must not ask Windows for it.
