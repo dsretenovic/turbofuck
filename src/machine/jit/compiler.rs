@@ -10,7 +10,7 @@ use std::cmp::Reverse;
 use std::rc::Rc;
 
 use super::MARGIN;
-use super::arch::{Assembler, Jump, Register};
+use super::assembler::{Assembler, Instructions, Jump, Register, Unit};
 use super::path::{Best, Few, Limit, Many, Path, Paths, Test, Tree};
 use crate::program::nest::{self, Item, Kind, Long, Window};
 use crate::program::{Action, Division, Program};
@@ -177,7 +177,7 @@ impl Info {
 }
 
 /// How many registers have to be free for the code between two loops.
-const SPARE: usize = 5;
+pub const SPARE: usize = 5;
 /// How many cells a search looks at itself before it calls a function.
 const NEAR: usize = 6;
 /// How many items the code for one loop can have. The loops in it that don't
@@ -377,7 +377,7 @@ impl<'a> Compiler<'a> {
         way: Choice<'a>,
         functions: Functions,
         scale: u32,
-        room: &'a mut [u32],
+        room: &'a mut [Unit],
     ) -> Self {
         Self {
             program,
@@ -410,7 +410,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles a loop that starts at a cell that isn't 0. The numbers of its
-    /// exits begin with the one given. Returns how many instructions it takes.
+    /// exits begin with the one given. Returns how much code it is.
     pub fn compile(mut self, nest: usize, exits: usize) -> Option<(usize, Vec<Exit>)> {
         let info = self.look_into(nest, None);
         self.code.enter();
@@ -439,8 +439,7 @@ impl<'a> Compiler<'a> {
             self.code.travel(far.before);
             self.code.call_to_travel(self.functions.far, far.by, 0, 0);
             self.code.travel(far.after);
-            let jump = self.code.jump();
-            self.code.land_at(jump, far.back);
+            self.code.jump_to(far.back);
         }
         for hunt in std::mem::take(&mut self.hunts) {
             self.code.land(hunt.jump);
@@ -452,15 +451,13 @@ impl<'a> Compiler<'a> {
             self.code.travel(hunt.start);
             self.hand_over(hunt.nest);
             self.code.travel(hunt.after);
-            let jump = self.code.jump();
-            self.code.land_at(jump, hunt.back);
+            self.code.jump_to(hunt.back);
         }
         for Printing { jump, value, back } in std::mem::take(&mut self.printing) {
             self.code.land(jump);
             self.pass(value);
             self.call(self.functions.print);
-            let jump = self.code.jump();
-            self.code.land_at(jump, back);
+            self.code.jump_to(back);
         }
         for reading in std::mem::take(&mut self.reading) {
             self.code.land(reading.jump);
@@ -468,13 +465,12 @@ impl<'a> Compiler<'a> {
                 Some(value) => self.pass(value),
                 None => {
                     self.code.load(reading.to, reading.at);
-                    self.code.pass_sum(reading.to, 0);
+                    self.code.copy(Register::PASSED, reading.to);
                 }
             }
             self.call(self.functions.read);
             self.code.receive(reading.to);
-            let jump = self.code.jump();
-            self.code.land_at(jump, reading.back);
+            self.code.jump_to(reading.back);
         }
         if !self.calls.is_empty() {
             for call in std::mem::take(&mut self.calls) {
@@ -901,6 +897,12 @@ impl Compiler<'_> {
                 used: self.time,
             });
         }
+    }
+
+    /// Notes that a cell has turned out to be 0. That doesn't change it.
+    fn find_zero(&mut self, at: i32) {
+        let dirty = self.find(at).is_some_and(|i| self.cells[i].dirty);
+        self.note(at, Known(0), dirty);
     }
 
     /// Changes the value of a cell.
@@ -1344,15 +1346,17 @@ impl Compiler<'_> {
     /// Passes a value to a function.
     fn pass(&mut self, value: Value) {
         match value {
-            Known(number) => self.code.pass_known(number),
-            Held(register, plus) => self.code.pass_sum(register, plus),
+            Known(number) => self.code.set(Register::PASSED, number),
+            Held(register, 0) => self.code.copy(Register::PASSED, register),
+            Held(register, plus) => self.code.add(Register::PASSED, register, plus),
         }
     }
 
     /// Calls a function with the value that has just been passed.
     fn call(&mut self, function: usize) {
-        let (call, stopped) = self.code.call_with_value(function);
+        let call = self.code.call_with_value(function);
         self.calls.push(call);
+        let stopped = self.code.returned(0);
         self.left.push(stopped);
     }
 
@@ -1810,8 +1814,7 @@ impl Compiler<'_> {
             };
             self.leave(jump, exit);
         }
-        let dirty = self.find(to).is_some_and(|i| self.cells[i].dirty);
-        self.note(to, Known(0), dirty);
+        self.find_zero(to);
     }
 }
 
@@ -1859,8 +1862,7 @@ impl Compiler<'_> {
             return;
         };
         let before = self.state();
-        let dirty = self.find(to).is_some_and(|i| self.cells[i].dirty);
-        self.note(to, Known(0), dirty);
+        self.find_zero(to);
         self.check_next(rest, item.window, None);
         self.asides.push(Aside {
             jump,
@@ -1902,8 +1904,7 @@ impl Compiler<'_> {
         };
         self.check(after.bounds, exit);
         self.restore(&after.cells, &after.facts);
-        let jump = self.code.jump();
-        self.code.land_at(jump, back);
+        self.code.jump_to(back);
     }
 
     fn state(&self) -> State {
@@ -1967,8 +1968,9 @@ impl Compiler<'_> {
     fn hand_over(&mut self, nest: u32) {
         self.code.pass_number(nest);
         self.code.call_with_number(self.functions.run);
-        let jump = self.code.arrive();
-        self.left.push(jump);
+        self.code.arrive();
+        let left = self.code.returned(0);
+        self.left.push(left);
     }
 
     /// Runs a loop like `[->+]`, which hands a value from cell to cell. It ends
@@ -2144,8 +2146,7 @@ impl Compiler<'_> {
             }
         }
         if ends {
-            let dirty = self.find(tested).is_some_and(|i| self.cells[i].dirty);
-            self.note(tested, Known(0), dirty);
+            self.find_zero(tested);
         }
     }
 
@@ -2385,8 +2386,7 @@ impl Compiler<'_> {
             self.code.change_place(place, value, times(plus));
         }
         self.code.store_number(0, 0);
-        let jump = self.code.jump();
-        self.code.land_at(jump, lap.back);
+        self.code.jump_to(lap.back);
     }
 
     /// The register that still has the value of the loop's cell after everything
@@ -2519,8 +2519,7 @@ impl Compiler<'_> {
                 found.push(self.code.step(by));
             }
         }
-        let jump = self.code.jump();
-        self.code.land_at(jump, top);
+        self.code.jump_to(top);
         for jump in odd {
             self.code.land(jump);
         }
@@ -2590,8 +2589,7 @@ impl Compiler<'_> {
         self.code.load(spare, from);
         self.code.store(held, from);
         self.code.copy(held, spare);
-        let jump = self.code.jump();
-        self.code.land_at(jump, top);
+        self.code.jump_to(top);
         self.code.land(done);
     }
 
@@ -2604,7 +2602,7 @@ impl Compiler<'_> {
         let far = start + steps as i32 * by;
         let mut found: Vec<_> = first.map(|jump| (jump, start)).into_iter().collect();
         for at in (1..=steps as i32).map(|step| start + step * by) {
-            found.push((self.code.look(at), at));
+            found.push((self.code.look_for(0, at), at));
             if plus != 0 {
                 self.code.change(plus, at);
             }
@@ -2621,8 +2619,7 @@ impl Compiler<'_> {
         } else {
             self.code.failed |= !near;
             self.code.travel(far - start);
-            let jump = self.code.jump();
-            self.code.land_at(jump, top);
+            self.code.jump_to(top);
         }
         self.end_search(found, ahead);
         if plus == 0

@@ -33,9 +33,12 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
 - `src/machine/jit.rs` decides which loops to compile. In `src/machine/jit/`,
   `draft.rs` translates a group of steps quickly and counts loop rounds.
   `path.rs` follows paths on a copy of the cells. `compiler.rs` optimizes hot
-  loops, `arm64.rs` emits instructions and `memory.rs` switches between writing
-  and running them. An exit to the interpreter must preserve the exact step,
-  pointer, cells and pending I/O.
+  loops. `memory.rs` switches between writing and running code. An exit to the
+  interpreter must preserve the exact step, pointer, cells and pending I/O.
+- `src/machine/jit/assembler.rs` has everything about machine code that's the same
+  for all processors. Its trait `Instructions` says what each one has to provide,
+  and `arm64.rs` only has the registers and instructions of 64-bit ARM. Nothing
+  else in the JIT depends on the processor.
 - `src/cli.rs` reads the options and draws the help, `src/console.rs` is the
   program's input and output, and `src/update.rs` is `turbofuck update`.
 - What a program prints goes out in blocks, and `src/console/` sees to blocks that

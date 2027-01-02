@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use super::arch::{Assembler, Jump, REACH, Register};
+use super::assembler::{Assembler, Instructions, Jump, REACH, Register, Unit};
 use super::compiler::Functions;
 use crate::program::{Action, Division, Program, Step};
 
@@ -51,6 +51,7 @@ const NEAR: usize = 4;
 /// cell where the code can be entered.
 const HELD: usize = 8;
 const REGISTERS: Range<usize> = 1..1 + HELD;
+const _: () = assert!(REGISTERS.end <= Register::DRAFT);
 
 /// For a value that goes to a function or comes from one, and for a cell that
 /// shares the register of another one that's needed at the same time.
@@ -223,9 +224,8 @@ struct Writer<'a> {
 }
 
 impl Draft {
-    /// Writes these steps into the room, and also returns how many instructions
-    /// that takes. Returns nothing if there are too many, or if some move is too
-    /// far.
+    /// Writes these steps into the room, and also returns how much code that is.
+    /// Returns nothing if it's too much, or if some move is too far.
     #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
     pub fn new(
         program: &Program,
@@ -233,7 +233,7 @@ impl Draft {
         functions: &Functions,
         scale: u32,
         (last, wrap): (usize, bool),
-        room: &mut [u32],
+        room: &mut [Unit],
     ) -> Option<(usize, Self)> {
         let mut writer = Writer {
             program,
@@ -728,14 +728,8 @@ impl Writer<'_> {
             self.add(plus);
         }
         let wanted = self.code.trimmed(plus);
-        let near: [_; NEAR] = std::array::from_fn(|i| {
-            let at = (i as i32 + 1) * by;
-            if plus == 0 {
-                self.code.look(at)
-            } else {
-                self.code.look_for(wanted, at)
-            }
-        });
+        let near: [_; NEAR] =
+            std::array::from_fn(|i| self.code.look_for(wanted, (i as i32 + 1) * by));
         self.code.travel(NEAR as i32 * by);
         // The search can begin at one of the last cells.
         self.code
@@ -778,7 +772,8 @@ impl Writer<'_> {
             least,
         } = division;
         let numbers = [copies.into(), rest.into(), least.into()];
-        let failed = self.code.call_with_numbers(self.functions.divide, numbers);
+        self.code.call_with_numbers(self.functions.divide, numbers);
+        let failed = self.code.returned(0);
         self.outside.push((failed, self.before, start));
         self.land(done);
         self.window = self.after_rounds((true, true));
@@ -994,6 +989,8 @@ impl Writer<'_> {
         }
         self.code.align();
         self.enter_here(start + 1);
+        // A jump goes here if the loop gets a routine.
+        self.code.leave_room();
     }
 
     /// Writes the end of a loop.

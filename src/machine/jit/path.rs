@@ -9,6 +9,8 @@
 //! Which paths there are only shows when the loop runs. So an [`Explorer`] follows
 //! it for a few rounds, on a copy of the cells.
 
+use super::assembler::Register;
+use super::compiler::SPARE;
 use crate::program::nest::{Cells, Item, Kind, Nest, Value, ordered};
 use crate::program::{Action, Program, Step};
 
@@ -18,8 +20,8 @@ const STEPS: usize = 64;
 const PATHS: usize = 12;
 /// How many cells can be in registers, and up to how many it doesn't matter if
 /// only one path has a look at some of them.
-const HELD: usize = 14;
-const FEW: usize = 10;
+const HELD: usize = Register::COUNT - SPARE;
+const FEW: usize = HELD - 4;
 /// How long the loop itself can be. In longer ones, no two rounds are the same.
 const LONGEST: usize = 32;
 /// How often each path has to come up, and how many rounds there have to be each
