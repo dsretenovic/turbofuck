@@ -1,3 +1,20 @@
 # Windows doesn't come with the Visual C++ runtime, so turbofuck.exe carries it.
 [target.'cfg(target_env = "msvc")']
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# Linux would have to find the C library and adjust addresses before each start,
+# which takes longer than most short programs run. So turbofuck carries it, and
+# always has the same place in memory.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))']
+rustflags = [
+    "-C",
+    "target-feature=+crt-static",
+    "-C",
+    "relocation-model=static",
+    "-C",
+    "relro-level=off",
+    # Without this, some linkers complain about functions of the standard library
+    # that need a shared one, although turbofuck doesn't use them.
+    "-A",
+    "linker-messages",
+]

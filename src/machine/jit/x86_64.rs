@@ -247,6 +247,7 @@ impl Assembler<'_> {
         code
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn with(&mut self, size: Size, opcode: u32, register: u8, other: Operand) {
         self.put(Self::start(size, opcode, register, other));
     }
@@ -264,6 +265,7 @@ impl Assembler<'_> {
     }
 
     /// The same with a number.
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn calculate_number(&mut self, what: u8, size: Size, to: Operand, number: i32) {
         let small = i8::try_from(number).is_ok();
         // To read a number of 16 bits takes the processor far longer.
@@ -314,6 +316,7 @@ impl Assembler<'_> {
         self.with(Quad, STORE, from, At(STACK, at));
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn number(&mut self, to: u8, number: u32) {
         if number == 0 {
             self.calculate(CLEAR, Long, In(to), to);
@@ -340,6 +343,7 @@ impl Assembler<'_> {
     }
 
     /// `to = from * times`, for cells.
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn product(&mut self, to: u8, from: u8, times: i32) {
         let size = times.unsigned_abs();
         match size {
@@ -394,6 +398,7 @@ impl Assembler<'_> {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn jump_if(&mut self, condition: u8) -> Jump {
         let mut code = Bytes { bytes: 0, count: 0 };
         code.add(0x800f | u64::from(condition) << 8, 6);
@@ -450,6 +455,7 @@ impl Assembler<'_> {
     }
 
     /// Takes the next byte if the stack is this much deeper than usual.
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn take_below(&mut self, deeper: i32, to: Register, [io, next]: [usize; 2]) -> Jump {
         let (io, next) = (io as i32, next as i32);
         let (shared, aside) = (deeper + SHARED, deeper + ASIDE);
@@ -487,6 +493,7 @@ impl Instructions for Assembler<'_> {
         self.store(Register(A), at);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn store_number(&mut self, number: u32, at: i32) {
         if self.scale == 1 {
             // To read a number of 16 bits takes the processor far longer.
@@ -516,6 +523,7 @@ impl Instructions for Assembler<'_> {
         self.sum(to.number(), from.number(), plus);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn add_times(&mut self, to: Register, sum: Register, from: Register, times: u32) {
         let [to, sum, from] = [to, sum, from].map(Register::number);
         let times = self.signed(times);
@@ -733,6 +741,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn travel(&mut self, by: i32) {
         let bytes = self.distance(by);
         if bytes != 0 {
@@ -740,6 +749,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn look_for(&mut self, value: u32, at: i32) -> Jump {
         let cell = self.cell(at);
         let wanted = self.signed(value);
@@ -763,6 +773,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn check(&mut self, left: Option<i32>, right: Option<i32>, outside: bool) -> Option<Jump> {
         let mut early = None;
         if let Some(left) = left {
@@ -842,6 +853,7 @@ impl Instructions for Assembler<'_> {
         self.choose(if left { LESS } else { AT_LEAST }, Quad, POINTER, place);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn enter(&mut self) {
         for register in SAVED {
             self.push(register);
@@ -853,6 +865,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn enter_somewhere(&mut self, registers: Range<usize>) {
         self.enter();
         self.pass(COUNTERS, ARGUMENTS[5]);
@@ -867,6 +880,7 @@ impl Instructions for Assembler<'_> {
         self.exit();
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn exit(&mut self) {
         self.calculate_number(ADD, Quad, In(STACK), FRAME);
         for register in SAVED.into_iter().rev() {
@@ -888,6 +902,7 @@ impl Instructions for Assembler<'_> {
         self.calculate_number(SUBTRACT, Long, counter, 1);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn next_round(&mut self, value: Register, round: usize) {
         let value = value.number();
         let done = self.jump_if(NOT_POSITIVE);
@@ -897,6 +912,7 @@ impl Instructions for Assembler<'_> {
         self.land(done);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_part(&mut self, place: usize) {
         let call = self.call_place();
         self.land_at(call, place);
@@ -919,12 +935,14 @@ impl Instructions for Assembler<'_> {
         self.number(ARGUMENTS[2], number);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_with_number(&mut self, function: usize) {
         self.load_from_stack(ARGUMENTS[0], SHARED);
         self.pass(ARGUMENTS[1], POINTER);
         self.call(function);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_with_numbers(&mut self, function: usize, numbers: [u32; 3]) {
         self.pass(ARGUMENTS[0], POINTER);
         for (&register, number) in ARGUMENTS[1..].iter().zip(numbers) {
@@ -933,6 +951,7 @@ impl Instructions for Assembler<'_> {
         self.call(function);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_to_travel(&mut self, function: usize, by: i32, wanted: u32, last: i32) {
         self.pass(ARGUMENTS[0], POINTER);
         self.number(ARGUMENTS[1], by as u32);
@@ -966,6 +985,7 @@ impl Instructions for Assembler<'_> {
         self.pass(POINTER, A);
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn print(&mut self) -> Jump {
         // D has the value, but the room's address needs a register too.
         self.store_on_stack(D, ASIDE);
@@ -991,6 +1011,7 @@ impl Instructions for Assembler<'_> {
         empty
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_with_value(&mut self, function: usize) -> Jump {
         self.address(A, function);
         self.call_place()
@@ -1000,6 +1021,7 @@ impl Instructions for Assembler<'_> {
         self.with(Long, ADDRESS, to.number(), At(A, -1));
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn keep_registers(&mut self) {
         for register in LOST {
             self.push(register);

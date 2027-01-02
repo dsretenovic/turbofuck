@@ -151,7 +151,7 @@ impl Room {
 }
 
 /// Runs a program from start to end.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 pub fn run(
     program: &mut Program,
     settings: &Settings,
@@ -315,7 +315,7 @@ fn plain<C: Cell>(
 ///
 /// The step `outer` isn't in a loop, and comes before `place` or right there.
 /// With 0, there hasn't been a draft yet.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 fn until_worth_it(
     program: &Program,
     place: &mut Place,
@@ -990,8 +990,8 @@ macro_rules! cell {
 cell!(
     u8,
     nest::far_bytes,
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))],
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))],
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
 );
 cell!(u16, nest::far);
 cell!(u32, nest::far);
@@ -1305,7 +1305,7 @@ impl<'a> Input<'a> {
 
     /// The next byte, or nothing once the input has ended.
     #[inline]
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
     fn next(&mut self, output: &mut dyn Output) -> Result<Option<u8>, Stop> {
         if self.waiting.next == self.waiting.end && !self.fill(output)? {
             return Ok(None);

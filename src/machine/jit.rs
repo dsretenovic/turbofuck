@@ -358,7 +358,7 @@ impl Draft {
 
     /// How many steps ran in these loops. Those with a routine only count as much
     /// as it takes to call that.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn steps(&self, mut loops: Range<usize>) -> u64 {
         let mut steps = 0;
         while let Some(index) = loops.next() {
@@ -374,7 +374,7 @@ impl Draft {
 
     /// The loop that's worth more than a draft now that the counter of the one
     /// that starts here is over: that one, or one around it.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     pub fn choose(
         &mut self,
         start: usize,
@@ -497,7 +497,7 @@ impl Draft {
         outer.is_none() && !io && steps < SHORT * self.rounds(index)
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn set_counter(&mut self, index: usize, rounds: u64) {
         let set = rounds.min(i32::MAX as u64) as i32;
         self.counts[index].before = self.rounds(index);
@@ -696,7 +696,7 @@ fn place<C>(cell: *mut C, cells: *mut C) -> isize {
 native! {
     /// Goes on with a search from the last cell it has looked at, and returns where
     /// it ends: at a cell with this value, or at the first one beyond the tape.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     unsafe fn far<C: Cell>(at: *mut C, by: i32, first: *mut C, end: *mut C, wanted: u32) -> *mut C {
         let (by, wanted) = (by as isize, C::default().plus(wanted));
         let len = place(end, first) as usize;
@@ -743,7 +743,7 @@ native! {
 native! {
     /// Runs a loop that divides all at once. Every cell that it gets to is on the
     /// tape, and the first one isn't 0. Returns 0 if that's not possible.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     unsafe fn divide<C: Cell>(cell: *mut C, copies: u32, rest: u32, least: u32) -> u64 {
         let division = Division {
             copies: copies != 0,
@@ -783,7 +783,7 @@ native! {
 native! {
     /// Prints a byte that there's no room for. Returns nothing if the program has to
     /// stop, and otherwise anything.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     unsafe fn print<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
         // SAFETY: as for `run`.
         let io = unsafe { &mut *(*shared).io };
@@ -800,7 +800,7 @@ native! {
 native! {
     /// Reads a byte into a cell that has this value. Returns one more than its next
     /// value, or nothing if the program has to stop.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     unsafe fn read<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
         // SAFETY: as for `run`.
         let io = unsafe { &mut *(*shared).io };

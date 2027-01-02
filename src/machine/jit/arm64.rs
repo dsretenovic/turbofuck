@@ -179,7 +179,7 @@ impl Assembler<'_> {
     }
 
     /// `to = from + plus`, for cells.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn sum(&mut self, to: u32, from: u32, plus: u32) {
         let plus = self.signed(plus);
         let (instruction, size) = if plus < 0 {
@@ -210,7 +210,7 @@ impl Assembler<'_> {
     }
 
     /// `to = sum + from * times`
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn product(&mut self, to: Register, sum: u32, from: Register, times: u32) {
         let times = self.signed(times);
         let (to, from, size) = (to.number(), from.number(), times.unsigned_abs());
@@ -230,7 +230,7 @@ impl Assembler<'_> {
     }
 
     /// A load or store of the cell at this distance.
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn access(&mut self, [right, left]: [u32; 2], value: u32, at: i32) {
         let size = self.scale << 30;
         let bytes = self.bytes(at);
@@ -286,7 +286,7 @@ impl Instructions for Assembler<'_> {
         self.access(STORE, A, at);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn store_number(&mut self, number: u32, at: i32) {
         let value = if number == 0 { ZERO } else { A };
         if number != 0 {
@@ -529,7 +529,7 @@ impl Instructions for Assembler<'_> {
         self.look_for(0, 0)
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn look_for(&mut self, value: u32, at: i32) -> Jump {
         self.access(LOAD, A, at);
         if value == 0 {
@@ -550,7 +550,7 @@ impl Instructions for Assembler<'_> {
         self.access(STORE, A, at);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn check(&mut self, left: Option<i32>, right: Option<i32>, outside: bool) -> Option<Jump> {
         let mut place = |distance: i32, spare: u32| {
             if distance == 0 {
@@ -627,7 +627,7 @@ impl Instructions for Assembler<'_> {
         self.choose(condition, POINTER, place, POINTER);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn enter(&mut self) {
         // stp x29, x30, [sp, #-FRAME]! and mov x29, sp
         self.emit(0xa980_7bfd | ((-FRAME / 8) as u32 % 128) << 15);
@@ -641,7 +641,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn enter_somewhere(&mut self, registers: Range<usize>) {
         self.enter();
         self.pass(COUNTERS, 5);
@@ -689,7 +689,7 @@ impl Instructions for Assembler<'_> {
         }
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn next_round(&mut self, value: Register, round: usize) {
         // Compare the value with 0 if there's something left. Otherwise act as if
         // it was 0.
@@ -727,14 +727,14 @@ impl Instructions for Assembler<'_> {
         self.number(2, number);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_with_number(&mut self, function: usize) {
         self.pass(0, SHARED);
         self.pass(1, POINTER);
         self.call(function);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_with_numbers(&mut self, function: usize, numbers: [u32; 3]) {
         self.pass(0, POINTER);
         for (register, number) in (1..).zip(numbers) {
@@ -743,7 +743,7 @@ impl Instructions for Assembler<'_> {
         self.call(function);
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn call_to_travel(&mut self, function: usize, by: i32, wanted: u32, last: i32) {
         self.pass(0, POINTER);
         self.number(1, by as u32);
@@ -819,7 +819,7 @@ impl Instructions for Assembler<'_> {
         self.emit(0x5100_0400 | RESULT << 5 | to.number());
     }
 
-    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    #[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
     fn keep_registers(&mut self) {
         // stp x29, x30, [sp, #-128]!, and then x2 to x15.
         self.emit(0xa9b8_7bfd);

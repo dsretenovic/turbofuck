@@ -1,171 +1,118 @@
-//! Copying and setting bytes on Macs with Apple silicon.
+//! Copying, setting and comparing bytes before the system's functions are there.
 //!
-//! Finding the system's functions for that takes about a microsecond each, see
-//! `start`. Until then, a few bytes are long done. So these only leave it to the
-//! system if there are many.
+//! On Macs with Apple silicon, finding each of them takes about a microsecond. Until
+//! then, a few bytes are long done. So these functions only leave it to the system
+//! if there are many.
+//!
+//! On Linux the C library first has to find out which of its versions suits the
+//! processor, and turbofuck starts before that. The compiler may call any of these
+//! functions, even for a loop that only does the same. See `start` for both.
 
-use std::arch::global_asm;
+#[cfg_attr(target_arch = "aarch64", path = "bytes/arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "bytes/x86_64.rs")]
+mod functions;
 
-#[cfg(not(test))]
+/// What the linker calls a function. On Linux it sends all calls there, as `build.rs`
+/// tells it.
+#[cfg(all(apple_silicon, not(test)))]
 macro_rules! name {
     ($name:literal) => {
         concat!("_", $name)
     };
 }
+#[cfg(all(static_linux, not(test)))]
+macro_rules! name {
+    ($name:literal) => {
+        concat!("__wrap_", $name)
+    };
+}
 /// Tests have the system's functions too.
-#[cfg(test)]
+#[cfg(all(apple_silicon, test))]
 macro_rules! name {
     ($name:literal) => {
         concat!("_own_", $name)
     };
 }
+#[cfg(all(static_linux, test))]
+macro_rules! name {
+    ($name:literal) => {
+        concat!("own_", $name)
+    };
+}
 
-/// Up to how many bytes these functions take care of.
-const MOST: usize = 1 << 15;
+/// Starts the section for what every program needs.
+#[cfg(apple_silicon)]
+macro_rules! section {
+    () => {
+        concat!(".section ", env!("START_SECTION"))
+    };
+}
+#[cfg(static_linux)]
+macro_rules! section {
+    () => {
+        concat!(".section ", env!("START_SECTION"), ",\"ax\"")
+    };
+}
 
-// The last bytes may overlap with the others, which saves counting them. They're
-// read before anything is written, so all of this also works for `memmove`,
-// unless it moves bytes to the right by less than there are.
-global_asm!(
-    ".section __TEXT,__start,regular,pure_instructions",
-    ".p2align 2",
-    concat!(".globl ", name!("memcpy")),
-    concat!(".globl ", name!("memmove")),
-    concat!(".alt_entry ", name!("memmove")),
-    concat!(name!("memcpy"), ":"),
-    concat!(name!("memmove"), ":"),
-    "sub x3, x0, x1",
-    "cmp x3, x2",
-    "b.lo 8f",
-    "cmp x2, {most}",
-    "b.hi 8f",
-    "add x4, x1, x2",
-    "add x5, x0, x2",
-    "cmp x2, #32",
-    "b.lo 2f",
-    "mov x3, x0",
-    "ldp q2, q3, [x4, #-32]",
-    "1:",
-    "ldp q0, q1, [x1], #32",
-    "stp q0, q1, [x3], #32",
-    "sub x2, x2, #32",
-    "cmp x2, #32",
-    "b.hi 1b",
-    "stp q2, q3, [x5, #-32]",
-    "ret",
-    "2:",
-    "tbz x2, #4, 3f",
-    "ldr q0, [x1]",
-    "ldr q1, [x4, #-16]",
-    "str q0, [x0]",
-    "str q1, [x5, #-16]",
-    "ret",
-    "3:",
-    "tbz x2, #3, 4f",
-    "ldr d0, [x1]",
-    "ldr d1, [x4, #-8]",
-    "str d0, [x0]",
-    "str d1, [x5, #-8]",
-    "ret",
-    "4:",
-    "tbz x2, #2, 5f",
-    "ldr s0, [x1]",
-    "ldr s1, [x4, #-4]",
-    "str s0, [x0]",
-    "str s1, [x5, #-4]",
-    "ret",
-    "5:",
-    "cbz x2, 7f",
-    "ldr b0, [x1]",
-    "tbz x2, #1, 6f",
-    "ldr h1, [x4, #-2]",
-    "str h1, [x5, #-2]",
-    "6:",
-    "str b0, [x0]",
-    "7:",
-    "ret",
-    "8:",
-    "b _system_memmove",
-    most = const MOST,
-);
-
-// The linker takes each name for the start of something that it can move or leave
-// out on its own, except for another entry of what's before it.
-global_asm!(
-    ".section __TEXT,__start,regular,pure_instructions",
-    ".p2align 2",
-    concat!(".globl ", name!("bzero")),
-    concat!(".globl ", name!("memset")),
-    concat!(".alt_entry ", name!("memset")),
-    concat!(name!("bzero"), ":"),
-    "mov x2, x1",
-    "mov w1, #0",
-    concat!(name!("memset"), ":"),
-    "cmp x2, {most}",
-    "b.hi 8f",
-    "dup v0.16b, w1",
-    "add x5, x0, x2",
-    "cmp x2, #32",
-    "b.lo 2f",
-    "mov x3, x0",
-    "1:",
-    "stp q0, q0, [x3], #32",
-    "sub x2, x2, #32",
-    "cmp x2, #32",
-    "b.hi 1b",
-    "stp q0, q0, [x5, #-32]",
-    "ret",
-    "2:",
-    "tbz x2, #4, 3f",
-    "str q0, [x0]",
-    "str q0, [x5, #-16]",
-    "ret",
-    "3:",
-    "tbz x2, #3, 4f",
-    "str d0, [x0]",
-    "str d0, [x5, #-8]",
-    "ret",
-    "4:",
-    "tbz x2, #2, 5f",
-    "str s0, [x0]",
-    "str s0, [x5, #-4]",
-    "ret",
-    "5:",
-    "cbz x2, 7f",
-    "tbz x2, #1, 6f",
-    "str h0, [x5, #-2]",
-    "6:",
-    "str b0, [x0]",
-    "7:",
-    "ret",
-    "8:",
-    "b _system_memset",
-    most = const MOST,
-);
+pub(crate) use {name, section};
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    /// Gives the system's functions other names.
+    macro_rules! system {
+        ($jump:literal, $($name:literal is $function:literal),*) => {
+            std::arch::global_asm!(
+                ".text",
+                ".p2align 2",
+                $(
+                    concat!(".globl ", $name),
+                    concat!($name, ": ", $jump, " ", $function),
+                )*
+            );
+        };
+    }
 
-    global_asm!(
-        ".text",
-        ".p2align 2",
-        ".globl _system_memmove",
-        "_system_memmove: b _memmove",
-        ".globl _system_memset",
-        "_system_memset: b _memset",
-    );
+    #[cfg(apple_silicon)]
+    system!("b", "_system_memmove" is "_memmove", "_system_memset" is "_memset");
+    #[cfg(static_linux)]
+    macro_rules! wrapped {
+        ($jump:literal) => {
+            system!(
+                $jump,
+                "__wrap_memcpy" is "__real_memcpy",
+                "__wrap_memmove" is "__real_memmove",
+                "__wrap_memset" is "__real_memset",
+                "__wrap_memcmp" is "__real_memcmp",
+                "__wrap_bcmp" is "__real_bcmp",
+                "__wrap_strlen" is "__real_strlen"
+            );
+        };
+    }
+    #[cfg(all(static_linux, target_arch = "aarch64"))]
+    wrapped!("b");
+    #[cfg(all(static_linux, target_arch = "x86_64"))]
+    wrapped!("jmp");
 
     unsafe extern "C" {
         fn own_memcpy(to: *mut u8, from: *const u8, count: usize) -> *mut u8;
         fn own_memmove(to: *mut u8, from: *const u8, count: usize) -> *mut u8;
         fn own_memset(at: *mut u8, value: i32, count: usize) -> *mut u8;
+        #[cfg(apple_silicon)]
         fn own_bzero(at: *mut u8, count: usize);
+        #[cfg(static_linux)]
+        fn own_memcmp(one: *const u8, other: *const u8, count: usize) -> i32;
+        #[cfg(static_linux)]
+        fn own_bcmp(one: *const u8, other: *const u8, count: usize) -> i32;
+        #[cfg(static_linux)]
+        fn own_strlen(text: *const u8) -> usize;
     }
+
+    /// From here on, a Mac leaves it to the system.
+    const MANY: usize = 1 << 15;
 
     /// Every number of bytes that's special, and a few around it.
     fn counts() -> impl Iterator<Item = usize> {
-        (0..200).chain(MOST - 40..MOST + 40).chain([3 * MOST])
+        (0..200).chain(MANY - 40..MANY + 40).chain([3 * MANY])
     }
 
     fn some_bytes(count: usize) -> Vec<u8> {
@@ -197,7 +144,8 @@ mod tests {
                     let mut expected = bytes.clone();
                     expected.copy_within(from..from + count, to);
                     let start = bytes.as_mut_ptr();
-                    unsafe { own_memmove(start.add(to), start.add(from), count) };
+                    let result = unsafe { own_memmove(start.add(to), start.add(from), count) };
+                    assert_eq!(result.addr(), start.addr() + to);
                     assert!(bytes == expected, "{count} bytes from {from} to {to}");
                 }
             }
@@ -213,16 +161,69 @@ mod tests {
                     let mut expected = bytes.clone();
                     expected[start..][..count].fill(value);
                     let at = bytes[start..].as_mut_ptr();
-                    if value == 0 {
-                        unsafe { own_bzero(at, count) };
-                    } else {
-                        // Only the lowest 8 bits count.
-                        let value = i32::from(value) | 0x1200;
-                        assert_eq!(unsafe { own_memset(at, value, count) }, at);
-                    }
+                    // Only the lowest 8 bits count.
+                    let wide = i32::from(value) | 0x1200;
+                    assert_eq!(unsafe { own_memset(at, wide, count) }, at);
                     assert!(bytes == expected, "{count} times {value} from {start} on");
+                    #[cfg(apple_silicon)]
+                    if value == 0 {
+                        let mut bytes = some_bytes(count + 32);
+                        unsafe { own_bzero(bytes[start..].as_mut_ptr(), count) };
+                        assert!(bytes == expected, "{count} zeros from {start} on");
+                    }
                 }
             }
+        }
+    }
+
+    #[cfg(static_linux)]
+    #[test]
+    fn the_first_byte_that_differs_decides() {
+        for count in counts() {
+            let one = some_bytes(count + 1);
+            let compare = |other: &[u8]| unsafe {
+                let result = own_memcmp(one.as_ptr(), other.as_ptr(), count);
+                let same = own_bcmp(one.as_ptr(), other.as_ptr(), count) == 0;
+                assert_eq!(same, result == 0, "{count} bytes");
+                result.signum()
+            };
+            // What comes after these bytes doesn't count.
+            let mut other = one.clone();
+            other[count] ^= 0xff;
+            assert_eq!(compare(&other), 0, "{count} bytes");
+            for at in [
+                0,
+                1,
+                7,
+                8,
+                15,
+                16,
+                17,
+                31,
+                32,
+                count / 2,
+                count.saturating_sub(1),
+            ] {
+                if at < count {
+                    for value in [0, 0xff] {
+                        let mut other = one.clone();
+                        other[at] = value;
+                        other[count - 1] ^= 0x80;
+                        let expected = one[..count].cmp(&other[..count]) as i32;
+                        assert_eq!(compare(&other), expected, "{at} of {count} bytes");
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(static_linux)]
+    #[test]
+    fn text_ends_at_the_first_zero() {
+        for count in counts() {
+            let mut text = some_bytes(count + 2);
+            text[count] = 0;
+            assert_eq!(unsafe { own_strlen(text.as_ptr()) }, count);
         }
     }
 }

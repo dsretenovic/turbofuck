@@ -30,7 +30,7 @@ pub(crate) unsafe fn far_bytes(
 /// Looks at every byte. That's what most searches do, so it's next to the code
 /// that writes drafts.
 #[inline(never)]
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+#[cfg_attr(sections, unsafe(link_section = env!("DRAFT_SECTION")))]
 unsafe fn every<const LEFTWARD: bool>(
     cells: *const u8,
     len: usize,

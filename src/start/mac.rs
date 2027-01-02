@@ -27,7 +27,7 @@ const SIG_IGN: usize = 1;
 
 /// Where the system starts turbofuck.
 #[unsafe(no_mangle)]
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__start,regular,pure_instructions"))]
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 extern "C" fn main(count: c_int, arguments: *const *const c_char) -> c_int {
     signal(SIGPIPE, SIG_IGN);
     let count = usize::try_from(count).unwrap_or(0);

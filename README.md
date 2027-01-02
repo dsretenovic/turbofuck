@@ -108,6 +108,8 @@ cargo test --no-default-features --locked
 python3 -B tests/benchmarks/test_run.py
 ```
 
+On Linux, turbofuck carries the C library to start faster, so building it needs the static version of glibc. Debian and Ubuntu install that with the compiler, and Fedora has the package `glibc-static`. `RUSTFLAGS= cargo build --release --locked` builds without it.
+
 ## License
 
-Released under the [MIT License](LICENSE). The programs in [`tests/programs`](tests/programs/README.md) keep their authors' licenses.
+Released under the [MIT License](LICENSE). The Linux executables also contain the GNU C Library, which is under the [LGPL](licenses/GLIBC-LICENSE.txt). The programs in [`tests/programs`](tests/programs/README.md) keep their authors' licenses.

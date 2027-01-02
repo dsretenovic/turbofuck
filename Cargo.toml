@@ -9,7 +9,7 @@ repository = "https://github.com/dsretenovic/turbofuck"
 readme = "README.md"
 keywords = ["brainfuck", "interpreter", "esolang", "cli"]
 categories = ["command-line-utilities", "compilers"]
-exclude = [".github/", ".githooks/", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", "tests/"]
+exclude = [".github/", ".githooks/", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", "licenses/", "tests/"]
 
 [lib]
 name = "turbofuck"
@@ -26,7 +26,7 @@ jit = []
 
 [dependencies]
 anstream = "1.0.0"
-clap = { version = "4.6.10", features = ["derive"] }
+clap = "4.6.10"
 
 [profile.release]
 codegen-units = 1
