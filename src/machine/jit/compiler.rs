@@ -1884,14 +1884,16 @@ impl Compiler<'_> {
     /// another one, it goes on at `start`. The tape is up to date both times.
     fn any_round(&mut self, info: &Info, start: usize) {
         self.bounds = (0, 0);
-        let outer = (self.again.take(), self.shift);
+        // A loop in it that rarely runs gets no copy of the rest, which would go on
+        // like a round of the loop further out.
+        let outer = (self.again.take(), self.shift, self.inside.take());
         self.shift = info.shift;
         let cells = self.reach(&info.items, info.window);
         self.check(cells, Exit::at(info.window.step));
         self.items(&info.items);
         self.rebase(self.at + info.shift);
         self.at = 0;
-        (self.again, self.shift) = outer;
+        (self.again, self.shift, self.inside) = outer;
         self.flush();
         if let Some(jump) = self.test(0, false) {
             self.code.land_at(jump, start);

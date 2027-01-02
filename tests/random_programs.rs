@@ -382,6 +382,16 @@ impl Random {
         by
     }
 
+    /// Lets the pointer go somewhere and come right back. That changes nothing, but
+    /// it has to stay on the tape.
+    fn detour(&mut self, at: usize, source: &mut Vec<u8>) {
+        let by = self.pick(&[-3, -2, -1, -1, 1, 1, 2, 3]);
+        let mut way = Vec::new();
+        self.shift(by, &mut way);
+        self.shift(-by, &mut way);
+        source.splice(at..at, way);
+    }
+
     /// A loop out of the pieces the engine runs in one go: additions, clears,
     /// moves, copies, conditions, searches and smaller loops of this kind.
     fn small_loop(&mut self, depth: usize, source: &mut Vec<u8>) {
@@ -1021,8 +1031,13 @@ fn compare_pieces(seed: u64, piece: impl Fn(&mut Random, &mut Vec<u8>)) {
         if inside {
             source.extend_from_slice(b"[-]+[,");
         }
+        let start = source.len();
         for _ in 0..1 + random.below(2) {
             piece(&mut random, &mut source);
+        }
+        for _ in 0..random.pick(&[0, 0, 1, 3]) {
+            let at = start + random.below(source.len() + 1 - start);
+            random.detour(at, &mut source);
         }
         if inside {
             source.extend_from_slice(b",]");
@@ -1469,6 +1484,76 @@ fn rounds_go_on_after_a_loop_that_rarely_runs() {
     assert!(stopped > programs / 40, "only {stopped} left the tape");
 }
 
+/// Most rounds of this loop only count down. Now and then another loop in it runs,
+/// too, and changes cells that the rest of the round works with.
+#[test]
+fn rounds_that_repeat_go_on_after_a_loop_that_rarely_runs() {
+    let (mut random, programs) = start(0x7265_7065_6174_2121);
+    let (size, mut finished) = (20, 0);
+    for _ in 0..programs / 50 {
+        // Changes to three cells that the loop itself doesn't need.
+        let mut change = || {
+            let (mut text, mut at) = (b">".repeat(8), 0);
+            for _ in 0..1 + random.below(3) {
+                let to = random.below(3) as isize;
+                random.shift(to - at, &mut text);
+                at = to;
+                let changes = [&b"+"[..], b"-", b"[-]", b"[-]+", b"[->+<]"];
+                text.extend_from_slice(random.pick(&changes));
+            }
+            random.shift(-at, &mut text);
+            text.extend(b"<".repeat(8));
+            text
+        };
+        let [first, before, inside, after] = std::array::from_fn(|_| change());
+        // It divides two numbers, and may print something for each time that the
+        // second one fits into the first.
+        let round = [
+            &b"[-"[..],
+            &first,
+            b">-[>+>>]>",
+            &before,
+            b"[",
+            &inside,
+            random.pick(&[&b""[..], b".", b"."]),
+            b"+[-<+>]>+>>]",
+            &after,
+            b"<<<<<]",
+        ]
+        .concat();
+        // All of that several times, with new numbers.
+        let source = [
+            &b">,[[-]>,>,>[-]>,<<<"[..],
+            &round,
+            &b".>".repeat(size),
+            &b"<".repeat(size + 1),
+            b",]",
+        ]
+        .concat();
+        let mut input = Vec::new();
+        for _ in 0..3 + random.below(4) {
+            let (number, by) = (random.pick(&[40, 70, 100]), random.pick(&[10, 12, 20]));
+            input.extend([1, number, by, random.below(3) as u8]);
+        }
+        let cell_size = random.pick(&[
+            CellSize::Bits8,
+            CellSize::Bits8,
+            CellSize::Bits16,
+            CellSize::Bits32,
+        ]);
+        let settings = Settings {
+            cell_size,
+            ..Settings::default()
+        };
+        let turned = [b">".repeat(size + 10), mirror(&source)].concat();
+        for source in [source, turned] {
+            let ending = compare(&source, &input, &settings, 1_000_000);
+            finished += usize::from(ending == Some(Ending::Finished));
+        }
+    }
+    assert!(finished > programs / 50, "only {finished} finished");
+}
+
 /// How many places of a row a round can change.
 const PLACES: usize = 4;
 
@@ -1685,6 +1770,13 @@ fn loops_with_a_catch_run_like_their_commands() {
         b"[-]++[->+<[->+<[->+<[-]>>+<<]]]",
         b"[->+<[->+<[->+<[>[>]+[<]>[-]<]]]]",
         b"[->+>-<<[->+>-<<[->+>-<<[[-]>>[>]<[-]<[<]]]]]",
+        // The same, but one level goes elsewhere.
+        b"[->+<[->+<[->+<[<-<]]<>]]",
+        b"[->+<[->+<[->+<[<-<]]]<<>>]",
+        b"[->+<[->+<<<>>[->+<[<-<]]]]",
+        b"[->+<[->+<[->+>><<<[<-<]]]]",
+        // The same way in most rounds, but not in all of them.
+        b"[<[->>[->>+<<]>]<[>>-]>[]<<]",
     ];
     compare_pieces(0x6361_7463_6865_7321, |random, source| {
         source.extend_from_slice(random.pick(loops));
