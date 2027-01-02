@@ -712,6 +712,36 @@ impl Random {
         self.shift(-at, source);
     }
 
+    /// Changes to cells around the pointer and values that go from there to others,
+    /// often far to the left. Leaves the pointer this far from where it was.
+    fn far_moves(&mut self, by: isize, source: &mut Vec<u8>) {
+        let cells = [1, 2, self.below(9) as isize - 4, by, by + 1];
+        let mut at = 0;
+        for _ in 0..1 + self.below(4) {
+            let to = self.pick(&cells);
+            at += self.shift(to - at, source);
+            match self.below(8) {
+                0 => source.extend_from_slice(b"[-]"),
+                1 | 2 => self.repeat(b"+-", source),
+                _ => {
+                    source.extend_from_slice(b"[-");
+                    let mut to = 0;
+                    for _ in 0..1 + self.below(8) / 5 {
+                        let next = match self.below(6) {
+                            0 => 1 + self.below(3) as isize,
+                            _ => -1 - self.below(40) as isize,
+                        };
+                        to += self.shift(next - to, source);
+                        self.repeat(b"+", source);
+                    }
+                    self.shift(-to, source);
+                    source.push(b']');
+                }
+            }
+        }
+        self.shift(by - at, source);
+    }
+
     /// Searches back and forth along a row of cells, with changes in between,
     /// often in a loop that ends where it began.
     fn row(&mut self, source: &mut Vec<u8>) {
@@ -1082,6 +1112,78 @@ fn loops_near_the_end_of_a_tape_stop_at_the_same_command() {
         let cells = [0, 0, 1, -1, last, last - 1, -last, last / 2];
         random.distant(&cells, 2, source);
     });
+}
+
+/// A value that's 0 goes nowhere, so a loop can have rounds in places where any other
+/// one would go to a cell before the first.
+#[test]
+fn only_values_that_arent_0_can_leave_the_tape() {
+    let (mut random, programs) = start(0x6e65_6172_7a65_726f);
+    let (mut compared, mut stopped) = (0, 0);
+    for _ in 0..programs {
+        // Every so many cells there's one that isn't 0. The loop goes along a few of
+        // them, to the right or left, up to one that is. It does that again and
+        // again, each time from one of these cells further to the left, until it gets
+        // to the first one.
+        let step = 1 + random.below(9);
+        let (first, rounds) = (random.below(step + 1), 1 + random.below(4));
+        let more = 1 + random.below(8);
+        let count = first + step * (rounds + more) + 1;
+        let settings = Settings {
+            cell_size: random.pick(&[CellSize::Bits8, CellSize::Bits16, CellSize::Bits32]),
+            tape: NonZeroUsize::new(count + random.pick(&[1, 5, 100])).unwrap(),
+            wrap: random.below(8) == 0,
+            ..Settings::default()
+        };
+        let stops = random.below(4) > 0;
+        let values = random.pick(&[2, 5, 30]);
+        let input: Vec<u8> = (0..count)
+            .map(|at| match at.checked_sub(first) {
+                Some(0) if stops => 0,
+                Some(way) if way % step == 0 => random.pick(&[1, 1, 1, 2]),
+                _ if random.below(values) == 0 => random.pick(&[1, 2, 255]),
+                _ => 0,
+            })
+            .collect();
+        let mut source = b",>".repeat(count);
+        let (step, way) = (step as isize, (step * rounds) as isize);
+        random.shift(-way - 1, &mut source);
+        source.push(b'[');
+        let left = random.below(3) == 0;
+        if left {
+            source.extend_from_slice(b"[-]");
+            random.shift(way, &mut source);
+        } else {
+            random.shift(way, &mut source);
+            source.extend_from_slice(b"[-]");
+            random.shift(-way, &mut source);
+        }
+        // With output, each loop gets machine code of its own.
+        let print = random.below(3) == 0;
+        source.push(b'[');
+        random.far_moves(if left { -step } else { step }, &mut source);
+        source.push(b']');
+        if print {
+            source.push(b'.');
+        }
+        if random.below(2) == 0 {
+            random.far_moves(0, &mut source);
+        }
+        source.extend_from_slice(b"[-]+");
+        random.shift(if left { -step } else { -way - step }, &mut source);
+        source.push(b']');
+        // The pointer is at the first of these cells, if it's still on the tape.
+        source.extend(b".>".repeat(count - first));
+        let Some(ending) = compare(&source, &input, &settings, 20_000) else {
+            continue;
+        };
+        compared += 1;
+        stopped += usize::from(ending != Ending::Finished);
+    }
+    assert!(compared > programs / 2, "only {compared} programs ended");
+    assert!(stopped > programs / 20, "only {stopped} left the tape");
+    assert!(compared - stopped > programs / 5, "{stopped} left the tape");
+    println!("{compared} programs ended, {stopped} of them by leaving the tape");
 }
 
 /// Machine code can rely on a check before a loop in all of its rounds. That has

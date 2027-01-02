@@ -13,8 +13,8 @@ use super::MARGIN;
 use super::assembler::{Assembler, Bits, Instructions, Jump, Register, Unit};
 use super::blend::{Blend, Effect, Head, Number, Range};
 use super::path::{Best, Few, Limit, Many, Path, Paths, Test, Tree};
-use crate::program::nest::{self, Item, Kind, Long, Window};
-use crate::program::{Action, Division, Program};
+use crate::program::nest::{self, Item, Kind, Long, Nest, Window};
+use crate::program::{Action, Division, Program, Step};
 
 type Items = [(Kind, Item)];
 
@@ -165,6 +165,8 @@ struct Info {
     window: Window,
     /// The loop's first step.
     start: u32,
+    /// Whether the code ends after it.
+    last: bool,
     /// How many items it has, with those of the loops in it.
     size: usize,
     /// Whether all rounds are the same once one ends where it began.
@@ -193,6 +195,8 @@ const MOST: usize = 48;
 const ROUNDS: u32 = 8;
 /// How many items the code for one loop can have twice.
 const COPIES: usize = 256;
+/// How many steps a round can have to get code for the start of the tape.
+const NEAR_STEPS: usize = 64;
 
 /// Code that leaves: a jump to it, how the steps go on, and what has to be done
 /// before.
@@ -272,6 +276,36 @@ struct Trace {
     /// Where the round began.
     began: Register,
     changes: Vec<Change>,
+}
+
+/// A round that only gets to its first cells with values that aren't 0. Near the
+/// start of the tape, those cells may not be there.
+struct Near {
+    /// The cells that have to be on the tape in any case.
+    bounds: Bounds,
+    /// The cells with those values.
+    empty: Vec<i32>,
+    /// What the round does if they're all 0.
+    items: Vec<(Kind, Item)>,
+}
+
+/// The rounds of a loop that are like that.
+struct NearRounds {
+    near: Near,
+    /// Taken at the start of the loop, or after a round that has left the values of
+    /// these cells in registers.
+    early: Option<Jump>,
+    later: Option<(Jump, Vec<(i32, Value)>)>,
+    exit: Exit,
+    shift: i32,
+    /// What everything has to be like for the usual rounds, and where they begin.
+    head: State,
+    start: usize,
+    /// The cells that have to be on the tape after the loop, the step there, and
+    /// where the code goes on.
+    after: Bounds,
+    step: u32,
+    back: usize,
 }
 
 /// Prints a byte when there's no room for it.
@@ -406,6 +440,7 @@ pub struct Compiler<'a> {
     /// How many items have been copied.
     copied: usize,
     laps: Vec<Lap>,
+    near: Vec<NearRounds>,
     leaving: Vec<Leaving>,
     far: Vec<Far>,
     hunts: Vec<Hunt>,
@@ -450,6 +485,7 @@ impl<'a> Compiler<'a> {
             inside: None,
             copied: 0,
             laps: Vec::new(),
+            near: Vec::new(),
             leaving: Vec::new(),
             far: Vec::new(),
             hunts: Vec::new(),
@@ -486,6 +522,9 @@ impl<'a> Compiler<'a> {
         }
         for lap in std::mem::take(&mut self.laps) {
             self.run_lap(lap);
+        }
+        for rounds in std::mem::take(&mut self.near) {
+            self.run_near(rounds);
         }
         for far in std::mem::take(&mut self.far) {
             self.code.land(far.jump);
@@ -595,6 +634,7 @@ impl Compiler<'_> {
             shift: nest.shift,
             window: nest.window,
             start: nest.start as u32,
+            last: outer.is_none(),
             size: 1,
             lap: nest.lap(),
             best: Best::Loop,
@@ -750,6 +790,61 @@ impl Compiler<'_> {
             i += 1;
         }
         (uses, i, at)
+    }
+
+    /// Finds out whether a round needs fewer cells than it may get to if some values
+    /// are 0. That's only worth it without other loops in it.
+    fn look_near(&self, info: &Info, nest: usize) -> Option<Near> {
+        let Nest { start, end, .. } = self.program.nests[nest];
+        let straight = info.items.iter().all(|&(kind, _)| kind.is_straight());
+        if !straight || end - start > NEAR_STEPS {
+            return None;
+        }
+        let (mut at, mut left) = (0, 0);
+        // The cells that have changed, and those whose values can go to others, with
+        // the first cell that they get to. The loop's own cell isn't 0 in any round.
+        let (mut changed, mut sources) = (vec![0], Vec::new());
+        let mut i = start + 1;
+        while i < end {
+            let Step { by, action } = *self.program.original(i)?;
+            at += by;
+            left = left.min(at);
+            let (to, first, last): (Vec<i32>, i32, usize) = match action {
+                Action::Stay => (Vec::new(), 0, i),
+                Action::Add(_) | Action::Set(_) | Action::AddClose { .. } => (vec![0], 0, i),
+                Action::Move { end, to } => (vec![0, to], to, end as usize),
+                Action::Split { end, first, second } => {
+                    let (a, b) = (first.into(), second.into());
+                    (vec![0, a, b], a.min(b), end as usize)
+                }
+                Action::Transfer(index) => {
+                    let transfer = &self.program.transfers[index as usize];
+                    let cells = transfer.adds.iter().chain(&transfer.sets);
+                    let to = [0].into_iter().chain(cells.map(|&(to, _)| to));
+                    (to.collect(), transfer.left, transfer.end)
+                }
+                _ => return None,
+            };
+            if last > i && !changed.contains(&at) {
+                sources.push((at, at + first));
+            } else {
+                // Nobody knows its value when the round begins.
+                left = left.min(at + first);
+            }
+            changed.extend(to.iter().map(|to| at + to));
+            i = last + 1;
+        }
+        left = left.min(at + self.program.steps[end].by);
+        let (first, right) = bounds(info.window);
+        let needed = |&&(_, item): &&(Kind, Item)| item.to >= left;
+        let items: Vec<_> = info.items.iter().filter(needed).copied().collect();
+        debug_assert!(items.iter().all(|(_, item)| item.from >= left));
+        let empty = sources.into_iter().filter(|&(_, first)| first < left);
+        (left > first).then(|| Near {
+            bounds: (left, right),
+            empty: empty.map(|(at, _)| at).collect(),
+            items,
+        })
     }
 
     /// Whether an item moves the pointer to a place that isn't known in advance.
@@ -1253,11 +1348,17 @@ impl Compiler<'_> {
 
     /// Leaves unless all these cells are on the tape.
     fn check(&mut self, cells: Bounds, exit: Exit) {
-        let (left, right) = self.unsure(cells);
-        if let Some(jump) = self.code.check(left, right, true) {
+        if let Some(jump) = self.check_or_jump(cells) {
             self.leave(jump, exit);
         }
+    }
+
+    /// Jumps unless all these cells are on the tape.
+    fn check_or_jump(&mut self, cells: Bounds) -> Option<Jump> {
+        let (left, right) = self.unsure(cells);
+        let jump = self.code.check(left, right, true);
         self.reached(cells);
+        jump
     }
 
     /// Notes that these cells are on the tape.
@@ -2645,7 +2746,7 @@ impl Compiler<'_> {
         }
         let outer = (self.again, self.shift);
         (self.again, self.shift) = (again, info.shift);
-        self.rounds(info);
+        self.rounds(info, nest);
         (self.again, self.shift) = outer;
         if let Some((began, ended)) = again {
             self.users[began.index()] = 0;
@@ -2653,11 +2754,17 @@ impl Compiler<'_> {
         }
     }
 
-    fn rounds(&mut self, info: &Info) {
+    fn rounds(&mut self, info: &Info, nest: usize) {
         let items = &info.items[..];
         let cells = self.reach(items, info.window);
         let exit = Exit::at(info.window.step);
-        self.check(cells, exit);
+        let near = self.look_near(info, nest);
+        let (mut early, mut later) = (None, None);
+        if near.is_some() && self.unsure(cells).0.is_some() {
+            early = self.check_or_jump(cells);
+        } else {
+            self.check(cells, exit);
+        }
 
         // What a round leaves in registers and the next one needs again stays
         // there.
@@ -2699,6 +2806,7 @@ impl Compiler<'_> {
 
         self.bounds = cells;
         let (head, facts) = (self.cells.clone(), self.facts);
+        let before = self.state();
         let start = self.code.position();
         if let Some(lap) = info.lap
             && let Some(began) = self.place()
@@ -2715,11 +2823,39 @@ impl Compiler<'_> {
         self.at = 0;
         let lap = self.end_trace();
         // Otherwise there's never another round.
-        if self.is_zero(0) != Some(true) {
-            self.go_around(&head, &facts, start, (cells, exit));
+        if self.is_zero(0) != Some(true)
+            && let Some(jump) = self.go_around(&head, &facts, start, cells)
+        {
+            if near.is_some() && self.unsure(cells).0.is_some() {
+                later = Some((jump, unsaved(&self.cells)));
+            } else {
+                self.leave(jump, exit);
+            }
         }
         self.flush();
         self.end_lap(lap);
+        if let Some(near) = near
+            && (early.is_some() || later.is_some())
+        {
+            if info.shift < 0 {
+                // Going left, the last round can often be one of these. So what
+                // follows the loop only relies on the cells that they need.
+                let (left, right) = near.bounds;
+                self.meet((left - info.shift, right - info.shift));
+            }
+            self.near.push(NearRounds {
+                near,
+                early,
+                later,
+                exit,
+                shift: info.shift,
+                head: before,
+                start,
+                after: if info.last { (0, 0) } else { self.bounds },
+                step: self.program.nests[nest].end as u32 + 1,
+                back: self.code.position(),
+            });
+        }
         if let Some(number) = copied {
             self.forget();
             self.bounds = (0, 0);
@@ -2738,15 +2874,16 @@ impl Compiler<'_> {
         }
     }
 
-    /// Jumps to the start of a loop that wanders unless its cell is 0 now. The
-    /// code leaves if some of the cells for the next round aren't on the tape.
+    /// Jumps to the start of a loop that wanders unless its cell is 0 now. Returns
+    /// another jump that's taken if some of the cells for the next round aren't on
+    /// the tape.
     fn go_around(
         &mut self,
         head: &[Cached],
         facts: &[Facts],
         start: usize,
-        (cells, exit): (Bounds, Exit),
-    ) {
+        cells: Bounds,
+    ) -> Option<Jump> {
         let last = self.leftover(head);
         self.restore(head, facts);
         let (left, right) = self.unsure(cells);
@@ -2765,16 +2902,72 @@ impl Compiler<'_> {
             if let Some(jump) = jump {
                 self.code.land_at(jump, start);
             }
-            return;
+            return None;
         }
         let done = jump;
         if let Some(jump) = self.code.check(left, right, false) {
             self.code.land_at(jump, start);
         }
-        let jump = self.code.jump();
-        self.leave(jump, exit);
+        let outside = self.code.jump();
         if let Some(done) = done {
             self.code.land(done);
+        }
+        Some(outside)
+    }
+
+    /// Writes the rounds of a loop near the first cell of the tape. Whenever one of
+    /// them begins, the tape is up to date.
+    fn run_near(&mut self, rounds: NearRounds) {
+        let NearRounds {
+            near,
+            early,
+            later,
+            exit,
+            shift,
+            head,
+            start,
+            after,
+            step,
+            back,
+        } = rounds;
+        if let Some((jump, cells)) = later {
+            self.code.land(jump);
+            for (at, value) in cells {
+                self.store(value, at);
+            }
+        }
+        if let Some(jump) = early {
+            self.code.land(jump);
+        }
+        let round = self.code.position();
+        self.set_state(head.clone());
+        self.forget_all();
+        self.bounds = (0, 0);
+        self.check(near.bounds, exit);
+        for at in near.empty {
+            if let Some(jump) = self.test(at, false) {
+                self.leave(jump, exit);
+            }
+            self.find_zero(at);
+        }
+        self.items(&near.items);
+        self.rebase(shift);
+        self.at = 0;
+        self.flush();
+        let done = self.test(0, true);
+        let end = self.state();
+        if self.is_zero(0) != Some(true) {
+            if let Some(jump) = self.check_or_jump(head.bounds) {
+                self.code.land_at(jump, round);
+            }
+            self.restore(&head.cells, &head.facts);
+            self.code.jump_to(start);
+        }
+        if let Some(done) = done {
+            self.code.land(done);
+            self.set_state(end);
+            self.check(after, Exit::at(step));
+            self.code.jump_to(back);
         }
     }
 

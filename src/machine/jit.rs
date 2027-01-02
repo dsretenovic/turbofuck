@@ -820,6 +820,8 @@ native! {
     unsafe fn leave<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, exit: u32) -> *mut C {
         // SAFETY: as for `run`.
         unsafe {
+            #[cfg(test)]
+            tests::EXITS.set(tests::EXITS.get() + 1);
             let shared = &mut *shared;
             let (all, (cells, len)) = (&*shared.all, shared.tape);
             let (exit, nest) = shared.learned.jit.exits[exit as usize];
@@ -861,6 +863,7 @@ mod tests {
         pub(super) static RAN_DRAFT: Cell<bool> = const { Cell::new(false) };
         pub(super) static RAN_OPTIMIZED: Cell<bool> = const { Cell::new(false) };
         pub(super) static WROTE_BLEND: Cell<bool> = const { Cell::new(false) };
+        pub(super) static EXITS: Cell<u32> = const { Cell::new(0) };
     }
 
     #[test]
@@ -946,6 +949,48 @@ mod tests {
             let turned: Vec<u8> = digits.iter().map(|digit| 3 - digit).collect();
             assert_eq!(output, turned);
             assert!(WROTE_BLEND.get() && RAN_OPTIMIZED.get());
+        }
+    }
+
+    // The steps could run these rounds too, but that takes much longer.
+    #[test]
+    fn loops_near_the_first_cell_stay_in_machine_code() {
+        // Every fourth cell from the fifth one on says that there's a round. Each round
+        // empties the cell after it into one that's 11 further to the left.
+        let rows = ">>>>+".repeat(8);
+        let empty = format!("[-{}+{}]", "<".repeat(11), ">".repeat(11));
+        for (around, round) in [
+            // To the right from the first of them, and back.
+            (">>>>{}<<<<[<<<<]", format!("[>{empty}>>>]")),
+            // To the left from the last one.
+            (">>>>[>>>>]<<<<{}", format!("[>{empty}<<<<<]")),
+        ] {
+            let around = around.replace("{}", &round);
+            for print in ["", "."] {
+                // Before each of 100 runs, the sixth of these cells gets 2.
+                let fill = format!("{}++{}", ">".repeat(25), "<".repeat(25));
+                let source = format!(
+                    "{rows}[<<<<]>{}[-<{fill}{around}>{print}]{}.",
+                    "+".repeat(100),
+                    ">".repeat(13)
+                );
+                let mut program = Program::parse(source.as_bytes()).unwrap();
+                program.patience = Patience {
+                    draft: 0,
+                    worth: 0,
+                    first: 0,
+                    rounds: 0,
+                    ..Patience::default()
+                };
+                RAN_OPTIMIZED.set(false);
+                EXITS.set(0);
+                let mut output = Vec::new();
+                let settings = Settings::default();
+                run(&mut program, &settings, &mut &[][..], &mut output).unwrap();
+                assert_eq!(output.last(), Some(&200), "{source}");
+                assert!(RAN_OPTIMIZED.get());
+                assert!(EXITS.get() < 5, "{} exits from {source}", EXITS.get());
+            }
         }
     }
 }
