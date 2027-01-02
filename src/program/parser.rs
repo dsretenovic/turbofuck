@@ -11,6 +11,9 @@ use super::{Action, Division, Program, Step, Transfer, Unmatched, index};
 /// How many bytes to look at together.
 const CHUNK: usize = 64;
 
+/// How many steps are in one of the larger pages that Linux can have.
+const LARGE_PAGE: usize = (2 << 20) / size_of::<Step>();
+
 /// A step that more commands can become part of.
 #[derive(Clone, Copy)]
 struct Last {
@@ -75,6 +78,13 @@ pub(super) struct Parser<'a, const OFFSETS: bool> {
 
 impl<'a, const OFFSETS: bool> Parser<'a, OFFSETS> {
     pub fn new(source: &'a [u8]) -> Self {
+        // Room for a large program only takes memory once it's used. Linux has
+        // larger pages for that if they fit. To get one of them takes less time than
+        // to get a few dozen others.
+        let mut room = source.len().min(1 << 22);
+        if room >= LARGE_PAGE {
+            room = room.next_multiple_of(LARGE_PAGE);
+        }
         Self {
             // Most programs never need more, and to grow takes code from
             // somewhere else.
@@ -87,8 +97,7 @@ impl<'a, const OFFSETS: bool> Parser<'a, OFFSETS> {
             program: Program {
                 source,
                 transfers: Vec::with_capacity(16),
-                // Room for a large program only takes memory once it's used.
-                steps: Vec::with_capacity(source.len().min(1 << 22)),
+                steps: Vec::with_capacity(room),
                 ..Program::default()
             },
             moved: 0,
@@ -321,6 +330,7 @@ impl<'a, const OFFSETS: bool> Parser<'a, OFFSETS> {
 
 /// Which bytes are commands, and which ones differ from the one before them, with
 /// a bit for each. The first byte always does, and so do all brackets and I/O.
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 fn look_at(bytes: &[u8; CHUNK]) -> (u64, u64) {
@@ -340,6 +350,7 @@ fn look_at(bytes: &[u8; CHUNK]) -> (u64, u64) {
 }
 
 /// The lowest bit of each byte.
+#[cfg(not(target_arch = "x86_64"))]
 #[inline]
 fn bits(bytes: &[u8; CHUNK]) -> u64 {
     let (parts, _) = bytes.as_chunks();
@@ -348,4 +359,64 @@ fn bits(bytes: &[u8; CHUNK]) -> u64 {
         let part = u64::from_le_bytes(part).wrapping_mul(0x0102_0408_1020_4080);
         bits << 8 | part >> 56
     })
+}
+
+/// The same with instructions that all of these processors have. What the compiler
+/// makes of the code above takes several times as long.
+#[cfg(target_arch = "x86_64")]
+#[inline]
+#[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
+fn look_at(bytes: &[u8; CHUNK]) -> (u64, u64) {
+    use std::arch::x86_64::*;
+
+    const WIDTH: usize = 16;
+    let (mut commands, mut changes) = (0, 0);
+    for start in (0..CHUNK).step_by(WIDTH) {
+        // SAFETY: all groups of bytes are in the chunk.
+        let [is_command, is_same] = unsafe {
+            let all = |byte: u8| _mm_set1_epi8(byte as i8);
+            let is = |bytes, byte: u8| _mm_cmpeq_epi8(bytes, all(byte));
+            let from = |byte: u8, bytes| _mm_sub_epi8(bytes, all(byte));
+            let without_2 = |bytes| _mm_andnot_si128(all(2), bytes);
+            let now = _mm_loadu_si128(bytes.as_ptr().add(start).cast());
+            let before = match start {
+                0 => _mm_slli_si128::<1>(now),
+                _ => _mm_loadu_si128(bytes.as_ptr().add(start - 1).cast()),
+            };
+            let brackets = is(without_2(from(b'[', now)), 0);
+            let single = _mm_or_si128(brackets, is(without_2(now), b','));
+            let moves = is(_mm_or_si128(now, all(2)), b'>');
+            let adds = is(without_2(from(b'+', now)), 0);
+            let commands = _mm_or_si128(single, _mm_or_si128(moves, adds));
+            let same = _mm_andnot_si128(single, _mm_cmpeq_epi8(now, before));
+            [commands, same].map(|bytes| _mm_movemask_epi8(bytes) as u64)
+        };
+        commands |= is_command << start;
+        changes |= (is_same ^ 0xffff) << start;
+    }
+    (commands, changes | 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_look_finds_all_commands_and_changes() {
+        for first in 0..=u8::MAX {
+            for second in b"+,-.<=>[\\]\0\n*/;?Z^~\xff".iter().copied().chain([first]) {
+                // Every place gets both, after the same one and after the other.
+                for turn in 0..4 {
+                    let bytes = std::array::from_fn(|i| [first, second][(i + turn) / 2 % 2]);
+                    let (mut commands, mut changes) = (0, 0);
+                    for (i, byte) in bytes.into_iter().enumerate() {
+                        let changed = i == 0 || bytes[i - 1] != byte || b",.[]".contains(&byte);
+                        commands |= u64::from(b"+-<>,.[]".contains(&byte)) << i;
+                        changes |= u64::from(changed) << i;
+                    }
+                    assert_eq!(look_at(&bytes), (commands, changes), "{first} {second}");
+                }
+            }
+        }
+    }
 }
