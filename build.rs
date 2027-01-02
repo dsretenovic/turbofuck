@@ -12,11 +12,13 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(apple_silicon, jit)");
     let target = |name| env::var(format!("CARGO_CFG_TARGET_{name}")).unwrap_or_default();
     let (os, arch) = (target("OS"), target("ARCH"));
-    // The assembler writes instructions as little-endian words and passes
-    // pointers in 64-bit registers.
-    let supported = arch == "aarch64"
-        && (os == "macos" || os == "linux")
-        && target("ENDIAN") == "little"
+    // The assembler writes little-endian numbers and keeps pointers in 64-bit
+    // registers.
+    let supported = match arch.as_str() {
+        "aarch64" => os == "macos" || os == "linux",
+        "x86_64" => os == "linux",
+        _ => false,
+    } && target("ENDIAN") == "little"
         && target("POINTER_WIDTH") == "64";
     if supported && env::var_os("CARGO_FEATURE_JIT").is_some() {
         println!("cargo::rustc-cfg=jit");

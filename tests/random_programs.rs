@@ -1288,6 +1288,55 @@ fn paths_stop_where_the_tape_ends() {
     }
 }
 
+/// Each round of this loop is a few cells further on. In some of them another loop
+/// runs and changes cells that the rest of the round works with, often right before
+/// the tape ends.
+#[test]
+fn rounds_go_on_after_a_loop_that_rarely_runs() {
+    let (mut random, programs) = start(0x7261_7265_6c6f_6f70);
+    let mut stopped = 0;
+    for _ in 0..programs / 20 {
+        let (stride, rounds) = (4 + random.below(3), 20 + random.below(60));
+        let size = stride * rounds + random.below(stride);
+        // The first cell of a round says whether there is one, and the second one
+        // whether the other loop runs. That's up to the input.
+        let rare = random.pick(&[10, 30]);
+        let (last, end) = (random.below(3), random.below(3));
+        let input: Vec<u8> = (0..size)
+            .map(|cell| match (cell / stride, cell % stride) {
+                (round, 0) => u8::from(round + end != rounds),
+                (round, 1) if round == 1 || round + last + 1 == rounds => 1,
+                (_, 1) => u8::from(random.below(rare) == 0),
+                _ => random.below(3) as u8,
+            })
+            .collect();
+        let cells: Vec<_> = (2..stride as isize).chain([2 - stride as isize]).collect();
+        let others: Vec<_> = cells.iter().map(|cell| cell - 1).collect();
+        let mut source = [b",>".repeat(size - 1), b",".into(), b"<".repeat(size - 1)].concat();
+        source.push(b'[');
+        random.distant(&cells, 0, &mut source);
+        source.extend_from_slice(b">[");
+        random.distant(&others, 0, &mut source);
+        source.extend_from_slice(b"[-]]<");
+        random.distant(&cells, 0, &mut source);
+        source.extend(b">".repeat(stride));
+        source.extend_from_slice(b"]");
+        random.distant(&cells, 1, &mut source);
+        source.extend_from_slice(b"<.<.<.<.");
+        // To the left, it begins at the same cell of a longer tape.
+        let turned = [b">".repeat(size - 1), mirror(&source)].concat();
+        for (source, tape) in [(source, size), (turned, 1000)] {
+            let settings = Settings {
+                tape: NonZeroUsize::new(tape).unwrap(),
+                ..Settings::default()
+            };
+            let ending = compare(&source, &input, &settings, 100_000);
+            stopped += usize::from(ending.is_some_and(|ending| ending != Ending::Finished));
+        }
+    }
+    assert!(stopped > programs / 40, "only {stopped} left the tape");
+}
+
 /// Along a list, a path can look at more cells than there are registers left. The
 /// loop around it needs some, too.
 #[test]

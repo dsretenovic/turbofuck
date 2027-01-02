@@ -139,6 +139,7 @@ pub fn explore<C: Cell>(shared: &mut Shared<C>, nest: usize, pointer: usize) {
 fn functions<C: Cell>() -> Functions {
     Functions {
         far: far::<C> as *const () as usize,
+        find: find::<C>,
         leave: leave::<C> as *const () as usize,
         run: run::<C> as *const () as usize,
         divide: divide::<C> as *const () as usize,
@@ -147,6 +148,12 @@ fn functions<C: Cell>() -> Functions {
         round: round::<C> as *const () as usize,
         input: [offset_of!(Shared<C>, io), offset_of!(Io, input.waiting)],
     }
+}
+
+/// The function that finds the next 0 by this many cells at a time.
+fn find<C>(by: i32) -> Option<usize> {
+    let find = super::nest::find_0(by).filter(|_| scale::<C>() == 0)?;
+    Some(find as usize)
 }
 
 /// A cell's size in bytes, as a power of 2.
@@ -483,7 +490,10 @@ impl Draft {
             code.call_at_round(nest.id as u32, self.round, round);
             Some((code.count()?, ()))
         });
-        added.is_some() && memory.replace(address, Assembler::jump_between(start, call))
+        if added.is_some() {
+            memory.replace(address, Assembler::jump_between(start, call));
+        }
+        added.is_some()
     }
 
     /// Where the code at this position is.

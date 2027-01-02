@@ -7,7 +7,8 @@
 //! A register holds a cell's value in its low bits. The bits above the size of a
 //! cell can be anything, unless it's trimmed.
 
-#[path = "arm64.rs"]
+#[cfg_attr(target_arch = "aarch64", path = "arm64.rs")]
+#[cfg_attr(target_arch = "x86_64", path = "x86_64.rs")]
 mod arch;
 
 use std::ops::Range;
@@ -72,6 +73,9 @@ pub struct Assembler<'a> {
     /// Whether there was no room left, or something was too far or too large for
     /// an instruction.
     pub failed: bool,
+    /// Jumps and where they lead. Only noted for [`Assembler::shorten`], if the
+    /// processor has use for that.
+    jumps: Option<Vec<(Jump, usize)>>,
 }
 
 /// What only the processor's own file can write.
@@ -206,6 +210,8 @@ pub trait Instructions {
     /// once, in cells, both ends of the tape and the value to look for. The code
     /// itself may leave out that many of the last cells.
     fn call_to_travel(&mut self, function: usize, by: i32, wanted: u32, last: i32);
+    /// Lets a function move the pointer that only gets the place where it is.
+    fn call_to_find(&mut self, function: usize);
     /// The jump is taken if the last function returned this, which is 0 or 1.
     fn returned(&mut self, number: u32) -> Jump;
     /// Moves the pointer to the place that the last function returned.
@@ -245,6 +251,23 @@ impl<'a> Assembler<'a> {
             start,
             scale,
             failed: false,
+            jumps: None,
+        }
+    }
+
+    /// Notes all jumps from here on. The code has to be all there is.
+    pub fn note_jumps(&mut self) {
+        debug_assert!(self.position() == 0);
+        self.jumps = Some(Vec::new());
+    }
+
+    /// Makes the finished code shorter if that's possible. All jumps have to be
+    /// noted, and no position is right any more after that.
+    pub fn shorten(&mut self) {
+        if let Some(jumps) = self.jumps.take()
+            && !self.failed
+        {
+            self.count = arch::shorten(&mut self.code[..self.count], jumps);
         }
     }
 
