@@ -483,7 +483,10 @@ impl Draft {
             code.call_at_round(nest.id as u32, self.round, round);
             Some((code.count()?, ()))
         });
-        added.is_some() && memory.replace(address, Assembler::jump_between(start, call))
+        if added.is_some() {
+            memory.replace(address, Assembler::jump_between(start, call));
+        }
+        added.is_some()
     }
 
     /// Where the code at this position is.
