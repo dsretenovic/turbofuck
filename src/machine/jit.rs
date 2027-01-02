@@ -6,6 +6,7 @@
 //! for a loop that's new, it's compiled again with that one.
 
 mod assembler;
+mod blend;
 mod compiler;
 mod draft;
 mod memory;
@@ -15,6 +16,7 @@ use std::mem::offset_of;
 use std::ops::Range;
 
 use assembler::{Assembler, Round, Unit};
+use blend::Samples;
 use compiler::{Compiler, Exit, Functions};
 use draft::{Inside, Loop};
 use memory::Memory;
@@ -57,8 +59,11 @@ pub struct Jit {
     memory: Option<Memory>,
     /// Where the steps go on, by number, and which loop's code that belongs to.
     exits: Vec<(Exit, usize)>,
-    /// The paths of each nest.
+    /// The paths of each nest, and how many more times to look whether a
+    /// [`blend::Blend`] is better. That's only worth it if it goes around often
+    /// enough each time.
     paths: Vec<Paths>,
+    tries: Vec<u8>,
     /// Whether a loop has been compiled.
     begun: bool,
 }
@@ -93,8 +98,13 @@ struct End<C> {
 impl Jit {
     /// Takes over what a loop has done in a draft.
     pub fn after_draft(&mut self, seen: &Seen, program: &Program, nest: usize) {
-        if seen.rounds >= u64::from(program.patience.long) * seen.counted.max(1) {
+        let long = u64::from(program.patience.long) * seen.counted.max(1);
+        if seen.rounds >= long {
             self.paths(program)[nest].go_on();
+        }
+        if seen.rounds >= long / OFTEN {
+            self.paths(program);
+            self.tries[nest] = TRIES;
         }
     }
 
@@ -102,6 +112,7 @@ impl Jit {
     fn paths(&mut self, program: &Program) -> &mut Vec<Paths> {
         let new = &program.nests[self.paths.len()..];
         self.paths.extend(new.iter().map(Paths::of));
+        self.tries.resize(self.paths.len(), 0);
         &mut self.paths
     }
 }
@@ -121,37 +132,67 @@ const AROUND: usize = 512;
 const EXPLORE: usize = 2048;
 const EXPLORE_EACH: usize = 4;
 const EXPLORE_LONG: usize = 1 << 16;
+/// How many times fewer rounds than such a loop one needs for a blend, and how many
+/// times to look for them.
+const OFTEN: u64 = 32;
+const TRIES: u8 = 3;
 
 /// Looks at which paths a loop takes, and those in it if it takes too many. It's
 /// at the beginning of a round, and its cell is at `pointer` and isn't 0.
 pub fn explore<C: Cell>(shared: &mut Shared<C>, nest: usize, pointer: usize) {
     let program = shared.program;
-    let paths = shared.learned.jit.paths(program);
+    shared.learned.jit.paths(program);
+    let Jit { paths, tries, .. } = &mut shared.learned.jit;
     let Nest { start, end, .. } = program.nests[nest];
-    let inside = |(inner, _): &(&Nest, &Paths)| inner.start >= start && inner.end <= end;
-    let inside = || program.nests.iter().zip(&*paths).filter(inside);
-    let is_new = |(_, paths): (&Nest, &Paths)| matches!(paths, Paths::New { .. });
+    let is_inside = |inner: &Nest| inner.start >= start && inner.end <= end;
+    let inside = || (0..paths.len()).filter(|&inner| is_inside(&program.nests[inner]));
+    let mask = u32::MAX >> (32 - (8 << scale::<C>()));
+    let may_blend =
+        |&inner: &usize| tries[inner] > 0 && paths[inner].may_blend(&program.nests[inner]);
+    let samples: Vec<_> = inside()
+        .filter(may_blend)
+        .map(|inner| (inner, Samples::new(mask)))
+        .collect();
     let (cells, len) = shared.tape;
-    if pointer >= len || !matches!(paths[nest], Paths::Few(_)) && !inside().any(is_new) {
+    let is_new = |inner| matches!(paths[inner], Paths::New { .. });
+    if pointer >= len
+        || !matches!(paths[nest], Paths::Few(_)) && samples.is_empty() && !inside().any(is_new)
+    {
         return;
     }
-    let mut left = EXPLORE + EXPLORE_EACH * (end - start);
-    if inside().any(|(_, paths)| paths.is_long()) {
-        left = left.max(EXPLORE_LONG);
+    let mut most = EXPLORE + EXPLORE_EACH * (end - start);
+    if inside().any(|inner| paths[inner].is_long()) {
+        most = most.max(EXPLORE_LONG);
     }
+    let is_sampled = |inner| samples.iter().any(|&(sampled, _)| sampled == inner);
+    let open = inside().filter(|&inner| paths[inner].is_open() || is_sampled(inner));
+    let open = open.count();
     let (first, end) = (pointer.saturating_sub(AROUND), len.min(pointer + AROUND));
     // SAFETY: these are cells of the tape.
     let cells = unsafe { std::slice::from_raw_parts(cells.add(first), end - first) };
-    Explorer {
+    let mut explorer = Explorer {
         program,
-        open: inside().filter(|(_, paths)| paths.is_open()).count(),
         paths,
+        samples,
+        open,
         cells: cells.iter().map(|cell| cell.times(1)).collect(),
         at: pointer - first,
-        mask: u32::MAX >> (32 - (8 << scale::<C>())),
-        left,
+        mask,
+        taken: 0,
+        most,
+    };
+    explorer.explore(nest);
+    for (nest, samples) in explorer.samples {
+        tries[nest] -= 1;
+        if samples.are_enough() {
+            tries[nest] = 0;
+            if paths[nest].may_blend(&program.nests[nest])
+                && let Some(blend) = samples.blend()
+            {
+                paths[nest] = Paths::Blend(Box::new(blend));
+            }
+        }
     }
-    .explore(nest);
 }
 
 fn functions<C: Cell>() -> Functions {
@@ -813,12 +854,13 @@ native! {
 mod tests {
     use std::cell::Cell;
 
-    use crate::machine::{Settings, run};
+    use crate::machine::{CellSize, Settings, run};
     use crate::program::{Patience, Program};
 
     thread_local! {
         pub(super) static RAN_DRAFT: Cell<bool> = const { Cell::new(false) };
         pub(super) static RAN_OPTIMIZED: Cell<bool> = const { Cell::new(false) };
+        pub(super) static WROTE_BLEND: Cell<bool> = const { Cell::new(false) };
     }
 
     #[test]
@@ -872,6 +914,38 @@ mod tests {
             assert_eq!(output, (1..=100).rev().chain([44]).collect::<Vec<_>>());
             assert_eq!(RAN_DRAFT.get(), jit);
             assert_eq!(RAN_OPTIMIZED.get(), jit);
+        }
+    }
+
+    // The output would be the same without a blend.
+    #[test]
+    fn digits_that_look_random_get_a_blend() {
+        // Reads a row of digits, turns each 1 into a 2 and the other way round, and
+        // prints them.
+        let source = b">>>,[>>,]<<[-[>]++[<]>>[-]<<<]>>[.>>]";
+        let digits: Vec<u8> = (1..100).map(|i| 1 + u8::from(i * i % 7 < 3)).collect();
+        for cell_size in [CellSize::Bits8, CellSize::Bits16, CellSize::Bits32] {
+            let mut program = Program::parse(source).unwrap();
+            program.patience = Patience {
+                draft: 0,
+                worth: 0,
+                first: 0,
+                rounds: 0,
+                long: 0,
+                ..Patience::default()
+            };
+            WROTE_BLEND.set(false);
+            RAN_OPTIMIZED.set(false);
+            let mut output = Vec::new();
+            let settings = Settings {
+                cell_size,
+                ..Settings::default()
+            };
+            let input = [&digits[..], &[0]].concat();
+            run(&mut program, &settings, &mut &input[..], &mut output).unwrap();
+            let turned: Vec<u8> = digits.iter().map(|digit| 3 - digit).collect();
+            assert_eq!(output, turned);
+            assert!(WROTE_BLEND.get() && RAN_OPTIMIZED.get());
         }
     }
 }

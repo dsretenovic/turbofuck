@@ -835,6 +835,34 @@ impl Random {
         }
     }
 
+    /// Changes some places of a row. Each has a digit, which is 1 or 2, and then a
+    /// cell that's 0. With four cells, there's also a sum and another 0. This starts
+    /// and ends at the same digit, and the pointer's way depends on the digits.
+    fn digits(&mut self, stride: usize, depth: usize, source: &mut Vec<u8>) {
+        for _ in 0..1 + self.below(2) {
+            let by = stride * self.below(PLACES);
+            source.extend(b">".repeat(by));
+            match self.below(if depth > 0 { 9 } else { 6 }) {
+                0 | 1 => source.extend_from_slice(b"-[>]++[<]>>[-]<"),
+                2 => source.extend_from_slice(b"[-]+"),
+                3 => source.extend_from_slice(b"[-]++"),
+                4 | 5 if stride > 2 => {
+                    source.extend_from_slice(b">>");
+                    self.repeat(b"+-", source);
+                    source.extend_from_slice(b"<<");
+                }
+                4 | 5 => source.extend_from_slice(b"+"),
+                // Only if it's 2.
+                _ => {
+                    source.extend_from_slice(b"-[");
+                    self.digits(stride, depth - 1, source);
+                    source.extend_from_slice(b">]+[<]>>[[-]<+>]<");
+                }
+            }
+            source.extend(b"<".repeat(by));
+        }
+    }
+
     /// Loops around thousands of changes, with up to two rounds each.
     fn large(&mut self, depth: usize, source: &mut Vec<u8>) {
         // The changes don't reach the cells that count the rounds.
@@ -1335,6 +1363,109 @@ fn rounds_go_on_after_a_loop_that_rarely_runs() {
         }
     }
     assert!(stopped > programs / 40, "only {stopped} left the tape");
+}
+
+/// How many places of a row a round can change.
+const PLACES: usize = 4;
+
+/// The digits in these rows look random, and which way a round takes depends on
+/// them. Each round of a loop is one place further on, or it also counts in binary
+/// and comes back.
+#[test]
+fn rounds_take_ways_that_depend_on_random_digits() {
+    let (mut random, programs) = start(0x6469_6769_7473_2121);
+    let (mut finished, mut stopped) = (0, 0);
+    for _ in 0..programs / 50 {
+        let (stride, rounds) = (random.pick(&[2, 2, 4]), 60 + random.below(80));
+        let (on, back) = (b">".repeat(stride), b"<".repeat(stride));
+        let mut digits = Vec::new();
+        random.digits(stride, 2, &mut digits);
+        let moves = random.below(2) == 0;
+        let mut source = if moves {
+            [b"[", &digits[..], &back, b"]"].concat()
+        } else {
+            let count = [&on[..], b"-[", &on, b"-]++[", &back, b"]", &on].concat();
+            let end = if random.below(2) == 0 {
+                // The number at the first place says how many rounds there are.
+                b"-".to_vec()
+            } else {
+                // Or the last round finds a 2 at the seventh one.
+                let (there, back) = (on.repeat(6), back.repeat(6));
+                let clear = [b"-[", &back[..], b"[-]", &there, b">]+[<]>>[[-]<+>]<"];
+                [&there, &clear.concat()[..], &back].concat()
+            };
+            let some = if random.below(2) == 0 {
+                &[][..]
+            } else {
+                &digits
+            };
+            [b"[", &count[..], &on, some, &back, &end, b"]"].concat()
+        };
+        for _ in 0..random.pick(&[0, 0, 1, 2]) {
+            source.insert(random.below(source.len()), random.pick(b"+-"));
+        }
+        // It begins and ends before the first place. A loop that moves does that
+        // from the end of the row to the beginning.
+        let places = if moves { rounds + PLACES } else { 16 };
+        let (before, after) = if moves {
+            let there = [&on[..], b"[", &on, b"]", &back.repeat(PLACES)].concat();
+            (there, Vec::new())
+        } else {
+            ([&on[..], b"+++"].concat(), back)
+        };
+        source = [before, source, after].concat();
+        // Loops around it need some registers, too.
+        let levels = random.below(4);
+        for _ in 0..levels {
+            source = [b"++[[>>]", &source[..], b"<<-]"].concat();
+        }
+        // All of that several times, with new digits.
+        let size = stride * (1 + places);
+        let there = [
+            b">>,[>>",
+            &b">>".repeat(levels)[..],
+            &b",>".repeat(size),
+            &b"<".repeat(size + 2 * levels),
+            &source,
+            &b">>".repeat(levels),
+            &b".>".repeat(size),
+            &b"<".repeat(size + 2 * levels + 2),
+            b",]",
+        ]
+        .concat();
+        let mut input = Vec::new();
+        for pass in 0..4 {
+            let twos = random.pick(&[2, 2, 3, 10]);
+            // Some digits that there shouldn't be.
+            let rare = random.pick(&[0, 0, 20, 100]);
+            input.push(1);
+            input.extend((0..size).map(|cell| match (cell / stride, cell % stride) {
+                (0, _) | (_, 1 | 3) => 0,
+                (1, 0) if !moves => random.pick(&[1, 100, 200]),
+                (_, 0) if pass > 0 && rare > 0 && random.below(rare) == 0 => {
+                    random.pick(&[0, 3, 255])
+                }
+                _ => 1 + u8::from(random.below(twos) == 0),
+            }));
+        }
+        let cell_size = random.pick(&[CellSize::Bits8, CellSize::Bits16, CellSize::Bits32]);
+        let size = size + 2 * levels;
+        let turned = [b">".repeat(size + 4), mirror(&there)].concat();
+        for (source, tape) in [(there, size + 5), (turned, 30_000)] {
+            let settings = Settings {
+                cell_size,
+                tape: NonZeroUsize::new(tape).unwrap(),
+                ..Settings::default()
+            };
+            match compare(&source, &input, &settings, 300_000) {
+                Some(Ending::Finished) => finished += 1,
+                Some(_) => stopped += 1,
+                None => {}
+            }
+        }
+    }
+    println!("{finished} finished, {stopped} left the tape");
+    assert!(finished > programs / 100, "only {finished} finished");
 }
 
 /// Along a list, a path can look at more cells than there are registers left. The

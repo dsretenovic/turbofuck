@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use self::Operand::{At, In, Sum};
 use self::Size::{Byte, Long, Quad, Word};
-use super::{Assembler, Instructions, Jump, Register};
+use super::{Assembler, Bits, Instructions, Jump, Register};
 
 /// Instructions have up to 15 bytes, and a jump to any place has 5.
 pub type Unit = u8;
@@ -81,8 +81,10 @@ const MORE: u8 = 7;
 /// For numbers with a sign.
 const NOT_POSITIVE: u8 = 14;
 
-/// What `calculate` can do.
+/// What `calculate` can do. The one that clears a register is an exclusive or.
 const ADD: u8 = 0;
+const OR: u8 = 1;
+const AND: u8 = 4;
 const SUBTRACT: u8 = 5;
 const CLEAR: u8 = 6;
 const COMPARE: u8 = 7;
@@ -96,6 +98,7 @@ const LOAD_WORD: u32 = 0x1b7;
 const ADDRESS: u32 = 0x8d;
 const TEST: u32 = 0x84;
 const MULTIPLY: u32 = 0x1af;
+const ANSWER: u32 = 0x190;
 const CHOOSE: u32 = 0x140;
 /// Calculates with a byte and a number.
 const WITH_BYTE: u32 = 0x80;
@@ -375,6 +378,22 @@ impl Assembler<'_> {
         self.put(code);
     }
 
+    /// Compares the sum of a register and a number with 0, as a cell.
+    fn compare_sum(&mut self, value: u8, plus: u32, trimmed: bool) {
+        let size = if trimmed { Long } else { self.size() };
+        let wanted = self.signed(plus.wrapping_neg());
+        if wanted == 0 {
+            self.with(size, TEST | u32::from(size != Byte), value, In(value));
+        } else if self.scale != 1 {
+            self.calculate_number(COMPARE, self.size(), In(value), wanted);
+        } else if trimmed {
+            self.calculate_number(COMPARE, Long, In(value), self.trimmed(wanted as u32) as i32);
+        } else {
+            self.sum(A, value, plus);
+            self.with(Word, TEST | 1, A, In(A));
+        }
+    }
+
     fn jump_if(&mut self, condition: u8) -> Jump {
         let mut code = Bytes { bytes: 0, count: 0 };
         code.add(0x800f | u64::from(condition) << 8, 6);
@@ -502,7 +521,12 @@ impl Instructions for Assembler<'_> {
         let times = self.signed(times);
         match times {
             1 if to == sum => self.calculate(ADD, Long, In(to), from),
-            -1 if to == sum => self.calculate(SUBTRACT, Long, In(to), from),
+            -1 if to == sum || to != from => {
+                if to != sum {
+                    self.pass_cell(to, sum);
+                }
+                self.calculate(SUBTRACT, Long, In(to), from);
+            }
             1 | 2 | 4 | 8 => {
                 let shift = times.trailing_zeros() as u8;
                 self.with(Long, ADDRESS, to, Sum(sum, from, shift, 0));
@@ -536,6 +560,28 @@ impl Instructions for Assembler<'_> {
             _ if to != from => self.pass_cell(to, from),
             _ => {}
         }
+    }
+
+    fn combine(&mut self, bits: Bits, to: Register, a: Register, b: Register) {
+        let [to, mut a, mut b] = [to, a, b].map(Register::number);
+        if to == b {
+            (a, b) = (b, a);
+        }
+        if to != a {
+            self.pass_cell(to, a);
+        }
+        let what = match bits {
+            Bits::And => AND,
+            Bits::Or => OR,
+            Bits::Xor => CLEAR,
+        };
+        self.calculate(what, Long, In(to), b);
+    }
+
+    fn answer(&mut self, to: Register, value: Register, plus: u32, trimmed: bool) {
+        self.compare_sum(value.number(), plus, trimmed);
+        self.with(Byte, ANSWER | u32::from(DIFFERENT), 0, In(A));
+        self.with(Byte, LOAD_BYTE, to.number(), In(A));
     }
 
     fn sum_up(&mut self, to: Register, a: Register, b: Register) {
@@ -625,21 +671,8 @@ impl Instructions for Assembler<'_> {
     }
 
     fn test(&mut self, value: Register, plus: u32, trimmed: bool, zero: bool) -> Jump {
-        let value = value.number();
-        let condition = if zero { EQUAL } else { DIFFERENT };
-        let size = if trimmed { Long } else { self.size() };
-        let wanted = self.signed(plus.wrapping_neg());
-        if wanted == 0 {
-            self.with(size, TEST | u32::from(size != Byte), value, In(value));
-        } else if self.scale != 1 {
-            self.calculate_number(COMPARE, self.size(), In(value), wanted);
-        } else if trimmed {
-            self.calculate_number(COMPARE, Long, In(value), self.trimmed(wanted as u32) as i32);
-        } else {
-            self.sum(A, value, plus);
-            self.with(Word, TEST | 1, A, In(A));
-        }
-        self.jump_if(condition)
+        self.compare_sum(value.number(), plus, trimmed);
+        self.jump_if(if zero { EQUAL } else { DIFFERENT })
     }
 
     fn exceeds(&mut self, sum: Register) -> Jump {
@@ -656,6 +689,21 @@ impl Instructions for Assembler<'_> {
     fn is_below(&mut self, value: Register, number: u32) -> Jump {
         self.calculate_number(COMPARE, Long, In(value.number()), number as i32);
         self.jump_if(LESS)
+    }
+
+    fn is_above(&mut self, value: Register, number: u32) -> Jump {
+        self.calculate_number(COMPARE, Long, In(value.number()), number as i32);
+        self.jump_if(MORE)
+    }
+
+    fn is_less(&mut self, a: Register, b: Register) -> Jump {
+        self.calculate_from(COMPARE, Long, a.number(), In(b.number()));
+        self.jump_if(LESS)
+    }
+
+    fn meet(&mut self, a: Register, b: Register) -> Jump {
+        self.with(Long, TEST | 1, a.number(), In(b.number()));
+        self.jump_if(DIFFERENT)
     }
 
     fn jump(&mut self) -> Jump {
