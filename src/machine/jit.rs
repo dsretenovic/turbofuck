@@ -132,10 +132,7 @@ const AROUND: usize = 512;
 const EXPLORE: usize = 2048;
 const EXPLORE_EACH: usize = 4;
 const EXPLORE_LONG: usize = 1 << 16;
-/// The same if one of them may get a blend. Each round of it that's found is worth
-/// some more.
-const EXPLORE_OFTEN: usize = 1 << 13;
-/// How many times fewer rounds than a long loop one needs for that, and how many
+/// How many times fewer rounds than such a loop one needs for a blend, and how many
 /// times to look for them.
 const OFTEN: u64 = 32;
 const TRIES: u8 = 3;
@@ -163,11 +160,9 @@ pub fn explore<C: Cell>(shared: &mut Shared<C>, nest: usize, pointer: usize) {
     {
         return;
     }
-    let mut left = EXPLORE + EXPLORE_EACH * (end - start);
+    let mut most = EXPLORE + EXPLORE_EACH * (end - start);
     if inside().any(|inner| paths[inner].is_long()) {
-        left = left.max(EXPLORE_LONG);
-    } else if !samples.is_empty() {
-        left = left.max(EXPLORE_OFTEN);
+        most = most.max(EXPLORE_LONG);
     }
     let is_sampled = |inner| samples.iter().any(|&(sampled, _)| sampled == inner);
     let open = inside().filter(|&inner| paths[inner].is_open() || is_sampled(inner));
@@ -183,8 +178,8 @@ pub fn explore<C: Cell>(shared: &mut Shared<C>, nest: usize, pointer: usize) {
         cells: cells.iter().map(|cell| cell.times(1)).collect(),
         at: pointer - first,
         mask,
-        left,
-        more: EXPLORE_LONG.saturating_sub(left),
+        taken: 0,
+        most,
     };
     explorer.explore(nest);
     for (nest, samples) in explorer.samples {

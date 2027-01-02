@@ -628,15 +628,18 @@ pub struct Explorer<'a> {
     pub cells: Vec<u32>,
     pub at: usize,
     pub mask: u32,
-    /// How many more steps it can take, and how many it can get for samples.
-    pub left: usize,
-    pub more: usize,
+    /// How many steps it has taken, and how many it can take.
+    pub taken: usize,
+    pub most: usize,
 }
 
 /// How many steps take about as long as it takes to look closely at one.
 const CLOSELY: usize = 8;
-/// How many more steps a sample is worth.
+/// How many steps samples are worth until there are some, how many more each of
+/// them is, and the most for all.
+const SAMPLES: usize = 1 << 13;
 const SAMPLE: usize = 512;
+const MOST: usize = 1 << 16;
 
 impl Explorer<'_> {
     /// Looks at a loop from the beginning of a round until it ends, and at the
@@ -673,9 +676,6 @@ impl Explorer<'_> {
             if let Some(samples) = samples(&mut self.samples, nest)
                 && samples.is_open()
             {
-                let more = self.more.min(SAMPLE);
-                self.more -= more;
-                self.left += more;
                 let cell = |at: i32| {
                     let place = own.checked_add_signed(at as isize);
                     let cell = place.and_then(|place| round.cells.get(place));
@@ -707,7 +707,7 @@ impl Explorer<'_> {
             }
             self.at = own.wrapping_add_signed(shift as isize);
             self.close(nest)?;
-            self.left = self.left.checked_sub(CLOSELY * steps)?;
+            self.count(CLOSELY * steps)?;
         }
         if let Paths::Few(few) = &mut self.paths[nest] {
             few.ends += 1;
@@ -727,12 +727,25 @@ impl Explorer<'_> {
         (self.open > 0).then_some(())
     }
 
+    /// Counts some steps. Returns nothing if it can't take any more.
+    fn count(&mut self, steps: usize) -> Option<()> {
+        self.taken += steps;
+        if self.taken > self.most {
+            let samples = || self.samples.iter().map(|(_, samples)| samples);
+            if samples().any(Samples::is_open) {
+                let found: usize = samples().map(Samples::count).sum();
+                self.most = self.most.max((SAMPLES + SAMPLE * found).min(MOST));
+            }
+        }
+        (self.taken <= self.most).then_some(())
+    }
+
     /// Takes one step after the other until a loop ends, and looks at the loops on
     /// the way.
     fn walk(&mut self, mut i: usize, end: usize) -> Option<()> {
         let program = self.program;
         loop {
-            self.left = self.left.checked_sub(1)?;
+            self.count(1)?;
             let Step { by, action } = *program.steps.get(i)?;
             self.go(by)?;
             let cell = self.cells[self.at];
@@ -740,7 +753,7 @@ impl Explorer<'_> {
                 while self.cells[self.at] != 0 {
                     self.add(0, change)?;
                     self.go(program.steps[end].by)?;
-                    self.left = self.left.checked_sub(1)?;
+                    self.count(1)?;
                 }
                 i = end + 1;
                 continue;
@@ -841,8 +854,8 @@ mod tests {
             cells: cells.to_vec(),
             at,
             mask: 0xff,
-            left: 10_000,
-            more: 0,
+            taken: 0,
+            most: 10_000,
         };
         explorer.explore(nest.unwrap());
         let cells = explorer.cells;

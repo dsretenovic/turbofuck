@@ -1377,49 +1377,59 @@ fn rounds_take_ways_that_depend_on_random_digits() {
     let (mut finished, mut stopped) = (0, 0);
     for _ in 0..programs / 50 {
         let (stride, rounds) = (random.pick(&[2, 2, 4]), 60 + random.below(80));
+        let (on, back) = (b">".repeat(stride), b"<".repeat(stride));
         let mut digits = Vec::new();
         random.digits(stride, 2, &mut digits);
-        // How many places there are, and where the loop begins and ends. There's
-        // nothing at the first one.
-        let (places, first, last, mut source) = match random.below(4) {
-            0 | 1 => {
-                let source = [b"[", &digits[..], &b"<".repeat(stride), b"]"].concat();
-                (1 + rounds + PLACES, 1 + rounds, 0, source)
-            }
-            kind => {
-                let (on, back) = (b">".repeat(stride), b"<".repeat(stride));
-                let count = [&on[..], b"-[", &on, b"-]++[", &back, b"]", &on].concat();
-                let end = if kind == 2 {
-                    // The number at the beginning says how many rounds there are.
-                    b"-".to_vec()
-                } else {
-                    // Or the last round finds a 2 at this place.
-                    let (there, back) = (on.repeat(6), back.repeat(6));
-                    let clear = [b"-[", &back[..], b"[-]", &there, b">]+[<]>>[[-]<+>]<"];
-                    [&there, &clear.concat()[..], &back].concat()
-                };
-                let some = if random.below(2) == 0 {
-                    &[][..]
-                } else {
-                    &digits
-                };
-                let source = [b"[", &count[..], &on, some, &back, &end, b"]"].concat();
-                (2 + 12 + PLACES, 1, 1, source)
-            }
+        let moves = random.below(2) == 0;
+        let mut source = if moves {
+            [b"[", &digits[..], &back, b"]"].concat()
+        } else {
+            let count = [&on[..], b"-[", &on, b"-]++[", &back, b"]", &on].concat();
+            let end = if random.below(2) == 0 {
+                // The number at the first place says how many rounds there are.
+                b"-".to_vec()
+            } else {
+                // Or the last round finds a 2 at the seventh one.
+                let (there, back) = (on.repeat(6), back.repeat(6));
+                let clear = [b"-[", &back[..], b"[-]", &there, b">]+[<]>>[[-]<+>]<"];
+                [&there, &clear.concat()[..], &back].concat()
+            };
+            let some = if random.below(2) == 0 {
+                &[][..]
+            } else {
+                &digits
+            };
+            [b"[", &count[..], &on, some, &back, &end, b"]"].concat()
         };
         for _ in 0..random.pick(&[0, 0, 1, 2]) {
             source.insert(random.below(source.len()), random.pick(b"+-"));
         }
+        // It begins and ends before the first place. A loop that moves does that
+        // from the end of the row to the beginning.
+        let places = if moves { rounds + PLACES } else { 16 };
+        let (before, after) = if moves {
+            let there = [&on[..], b"[", &on, b"]", &back.repeat(PLACES)].concat();
+            (there, Vec::new())
+        } else {
+            ([&on[..], b"+++"].concat(), back)
+        };
+        source = [before, source, after].concat();
+        // Loops around it need some registers, too.
+        let levels = random.below(4);
+        for _ in 0..levels {
+            source = [b"++[[>>]", &source[..], b"<<-]"].concat();
+        }
         // All of that several times, with new digits.
-        let size = stride * places;
+        let size = stride * (1 + places);
         let there = [
             b">>,[>>",
-            &b",>".repeat(size)[..],
-            &b"<".repeat(size - stride * first),
+            &b">>".repeat(levels)[..],
+            &b",>".repeat(size),
+            &b"<".repeat(size + 2 * levels),
             &source,
-            &b"<".repeat(stride * last),
+            &b">>".repeat(levels),
             &b".>".repeat(size),
-            &b"<".repeat(size + 2),
+            &b"<".repeat(size + 2 * levels + 2),
             b",]",
         ]
         .concat();
@@ -1431,7 +1441,7 @@ fn rounds_take_ways_that_depend_on_random_digits() {
             input.push(1);
             input.extend((0..size).map(|cell| match (cell / stride, cell % stride) {
                 (0, _) | (_, 1 | 3) => 0,
-                (1, 0) if first == 1 => random.pick(&[1, 100, 200]),
+                (1, 0) if !moves => random.pick(&[1, 100, 200]),
                 (_, 0) if pass > 0 && rare > 0 && random.below(rare) == 0 => {
                     random.pick(&[0, 3, 255])
                 }
@@ -1439,6 +1449,7 @@ fn rounds_take_ways_that_depend_on_random_digits() {
             }));
         }
         let cell_size = random.pick(&[CellSize::Bits8, CellSize::Bits16, CellSize::Bits32]);
+        let size = size + 2 * levels;
         let turned = [b">".repeat(size + 4), mirror(&there)].concat();
         for (source, tape) in [(there, size + 5), (turned, 30_000)] {
             let settings = Settings {

@@ -22,8 +22,9 @@ const AROUND: i32 = 32;
 /// How many rounds to look at, and the fewest that say enough.
 const ROUNDS: usize = 256;
 const FEWEST: usize = 48;
-/// If that many in a row take the same path, so will most others.
-const ALIKE: usize = 16;
+/// It's not worth it if fewer than one in this many rounds take another path than
+/// most do. Twice as many are enough to tell.
+const ALIKE: usize = 8;
 /// At most one in this many rounds can take a path that isn't in the blend.
 const MOSTLY: usize = 4;
 /// A path is worth it if at least one in this many rounds takes it.
@@ -255,7 +256,9 @@ impl Samples {
 
     /// Whether more rounds could make a difference.
     pub fn is_open(&self) -> bool {
-        let alike = self.routes.len() == 1 && self.rounds.len() >= ALIKE;
+        let all = self.rounds.len();
+        let most = self.routes.iter().map(|route| route.count).max();
+        let alike = all >= 2 * ALIKE && ALIKE * (all - most.unwrap_or(0)) < all;
         self.count() < ROUNDS && MOSTLY * self.lost <= self.count() && !alike
     }
 
@@ -264,7 +267,7 @@ impl Samples {
         self.count() >= FEWEST
     }
 
-    fn count(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.rounds.len() + self.lost
     }
 
@@ -775,8 +778,8 @@ mod tests {
             cells,
             at,
             mask: 0xff,
-            left: 100_000,
-            more: 0,
+            taken: 0,
+            most: 100_000,
         };
         explorer.explore(nest);
         explorer.samples[0].1.blend()
