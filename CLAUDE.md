@@ -35,9 +35,9 @@ cargo clippy --all-targets --no-default-features --locked -- -D warnings && carg
   `draft.rs` translates a group of steps quickly and counts loop rounds.
   `path.rs` follows paths on a copy of the cells. `blend.rs` makes one round of
   several paths if it depends on random digits which one comes next. `compiler.rs`
-  optimizes hot loops. `memory.rs` keeps the code and knows how each system lets it be written
-  and run. An exit to the interpreter must preserve the exact step, pointer, cells
-  and pending I/O.
+  optimizes hot loops. `memory.rs` keeps the code and knows how each system lets it
+  be written and run. An exit to the interpreter must preserve the exact step,
+  pointer, cells and pending I/O.
 - `src/machine/jit/assembler.rs` has everything about machine code that's the same
   for all processors. Its trait `Instructions` says what each one has to provide,
   and `arm64.rs` and `x86_64.rs` only have registers and instructions. Nothing else

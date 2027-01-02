@@ -620,7 +620,7 @@ pub struct Explorer<'a> {
     pub program: &'a Program<'a>,
     /// By nest.
     pub paths: &'a mut [Paths],
-    /// The rounds of loops that go around for long.
+    /// The loops that may get a [`Blend`], and what their rounds did.
     pub samples: Vec<(usize, Samples)>,
     /// For how many loops more rounds could make a difference.
     pub open: usize,
