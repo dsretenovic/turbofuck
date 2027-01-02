@@ -1045,4 +1045,5 @@ pub fn shorten(code: &mut [Unit], mut jumps: Vec<(Jump, usize)>) -> usize {
 /// # Safety
 ///
 /// There's nothing to keep to.
+#[cfg(target_os = "linux")]
 pub unsafe fn renew(_: *mut u8, _: usize) {}

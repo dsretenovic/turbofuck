@@ -13,7 +13,9 @@ mod arch;
 
 use std::ops::Range;
 
-pub use arch::{REACH, Unit, renew};
+#[cfg(target_os = "linux")]
+pub use arch::renew;
+pub use arch::{REACH, Unit};
 
 /// As much code as a jump to any place takes.
 pub type Patch = [Unit; arch::JUMP];

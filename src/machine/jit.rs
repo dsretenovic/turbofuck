@@ -26,6 +26,23 @@ use crate::program::nest::Nest;
 use crate::program::{Division, Program};
 pub use compiler::Way;
 
+/// A function that machine code calls, or machine code itself. On Intel and AMD
+/// processors, these get their arguments in the same way on all systems. Windows has
+/// a different one for all other functions.
+#[cfg(target_arch = "x86_64")]
+macro_rules! native {
+    ($(#[$attribute:meta])* unsafe fn $($rest:tt)*) => {
+        $(#[$attribute])* unsafe extern "sysv64" fn $($rest)*
+    };
+}
+#[cfg(not(target_arch = "x86_64"))]
+macro_rules! native {
+    ($(#[$attribute:meta])* unsafe fn $($rest:tt)*) => {
+        $(#[$attribute])* unsafe extern "C" fn $($rest)*
+    };
+}
+pub(super) use native;
+
 /// Whether loops can be compiled for this computer.
 pub const SUPPORTED: bool = true;
 
@@ -49,21 +66,22 @@ pub struct Jit {
 /// What compiled code gets: the addresses of the current cell, the first one and
 /// the one after the last, what's shared, and the room for output. It returns the
 /// address of the cell where it ended, or nothing if the steps have to take over.
-type Code<C> =
-    unsafe extern "C" fn(*mut C, *mut C, *mut C, *mut Shared<C>, &'static Room) -> *mut C;
+type Code<C> = native!(unsafe fn(*mut C, *mut C, *mut C, *mut Shared<C>, &'static Room) -> *mut C);
 
 /// The code of a [`Draft`] also gets the loops' counters, the address to go on
 /// from, and the counter of the loop that begins there.
-type DraftCode<C> = unsafe extern "C" fn(
-    *mut C,
-    *mut C,
-    *mut C,
-    *mut Shared<C>,
-    &'static Room,
-    *mut i32,
-    usize,
-    *mut i32,
-) -> End<C>;
+type DraftCode<C> = native!(
+    unsafe fn(
+        *mut C,
+        *mut C,
+        *mut C,
+        *mut Shared<C>,
+        &'static Room,
+        *mut i32,
+        usize,
+        *mut i32,
+    ) -> End<C>
+);
 
 /// Where a draft ended.
 #[repr(C)]
@@ -634,152 +652,161 @@ fn place<C>(cell: *mut C, cells: *mut C) -> isize {
     cell.addr().wrapping_sub(cells.addr()) as isize / size_of::<C>() as isize
 }
 
-/// Goes on with a search from the last cell it has looked at, and returns where
-/// it ends: at a cell with this value, or at the first one beyond the tape.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
-unsafe extern "C" fn far<C: Cell>(
-    at: *mut C,
-    by: i32,
-    first: *mut C,
-    end: *mut C,
-    wanted: u32,
-) -> *mut C {
-    let (by, wanted) = (by as isize, C::default().plus(wanted));
-    let len = place(end, first) as usize;
-    let mut at = place(at, first);
-    let beyond = |at: isize| first.wrapping_offset(at);
-    // Some of the last cells can have been beyond the tape.
-    while at as usize >= len {
-        at -= by;
-    }
-    let next = at.wrapping_add(by);
-    if next as usize >= len {
-        return beyond(next);
-    }
-    // SAFETY: the next cell is on the tape.
-    unsafe {
-        let found = C::far(first, len, next as usize, by, wanted);
-        if *first.add(found) == wanted {
-            first.add(found)
-        } else {
-            beyond(found as isize + by)
+native! {
+    /// Goes on with a search from the last cell it has looked at, and returns where
+    /// it ends: at a cell with this value, or at the first one beyond the tape.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    unsafe fn far<C: Cell>(at: *mut C, by: i32, first: *mut C, end: *mut C, wanted: u32) -> *mut C {
+        let (by, wanted) = (by as isize, C::default().plus(wanted));
+        let len = place(end, first) as usize;
+        let mut at = place(at, first);
+        let beyond = |at: isize| first.wrapping_offset(at);
+        // Some of the last cells can have been beyond the tape.
+        while at as usize >= len {
+            at -= by;
         }
-    }
-}
-
-/// Runs a loop that isn't part of the code.
-unsafe extern "C" fn run<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, nest: u32) -> *mut C {
-    // SAFETY: `enter` has set all of this, and it's still there.
-    unsafe {
-        let shared = &mut *shared;
-        let (all, (cells, len)) = (&*shared.all, shared.tape);
-        let at = all[nest as usize].enter(all, cells, len, place(pointer, cells) as usize, shared);
-        if at == LEFT {
-            std::ptr::null_mut()
-        } else {
-            cells.add(at)
+        let next = at.wrapping_add(by);
+        if next as usize >= len {
+            return beyond(next);
         }
-    }
-}
-
-/// Runs a loop that divides all at once. Every cell that it gets to is on the
-/// tape, and the first one isn't 0. Returns 0 if that's not possible.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
-unsafe extern "C" fn divide<C: Cell>(cell: *mut C, copies: u32, rest: u32, least: u32) -> u64 {
-    let division = Division {
-        copies: copies != 0,
-        rest: rest as u8,
-        least: least as u8,
-    };
-    // SAFETY: the draft has checked that.
-    let cells = unsafe { std::slice::from_raw_parts_mut(cell, division.reach() + 1) };
-    super::divide(cells, division).into()
-}
-
-/// Runs what's left of a loop whose cell isn't 0. Returns 1 if the draft has to
-/// run the next round, and nothing if the steps have to take over.
-unsafe extern "C" fn round<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, nest: u32) -> *mut C {
-    // SAFETY: as for `run`, this time thanks to `Draft::run`.
-    unsafe {
-        let shared = &mut *shared;
-        let (all, (cells, len)) = (&*shared.all, shared.tape);
-        let at = place(pointer, cells) as usize;
-        let tape = std::slice::from_raw_parts_mut(cells, len);
-        match all[nest as usize].round(all, tape, at, shared) {
-            None => std::ptr::without_provenance_mut(1),
-            Some(LEFT) => std::ptr::null_mut(),
-            Some(at) if at + shared.last >= len => {
-                shared.pointer = at;
-                shared.step = shared.program.nests[nest as usize].end + 1;
-                std::ptr::null_mut()
+        // SAFETY: the next cell is on the tape.
+        unsafe {
+            let found = C::far(first, len, next as usize, by, wanted);
+            if *first.add(found) == wanted {
+                first.add(found)
+            } else {
+                beyond(found as isize + by)
             }
-            Some(at) => cells.add(at),
         }
     }
 }
 
-/// Prints a byte that there's no room for. Returns nothing if the program has to
-/// stop, and otherwise anything.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
-unsafe extern "C" fn print<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
-    // SAFETY: as for `run`.
-    let io = unsafe { &mut *(*shared).io };
-    match io.print(value as u8) {
-        Ok(()) => 1,
-        Err(stop) => {
-            *io.stop = Some(stop);
-            0
+native! {
+    /// Runs a loop that isn't part of the code.
+    unsafe fn run<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, nest: u32) -> *mut C {
+        // SAFETY: `enter` has set all of this, and it's still there.
+        unsafe {
+            let shared = &mut *shared;
+            let (all, (cells, len)) = (&*shared.all, shared.tape);
+            let at =
+                all[nest as usize].enter(all, cells, len, place(pointer, cells) as usize, shared);
+            if at == LEFT {
+                std::ptr::null_mut()
+            } else {
+                cells.add(at)
+            }
         }
     }
 }
 
-/// Reads a byte into a cell that has this value. Returns one more than its next
-/// value, or nothing if the program has to stop.
-#[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
-unsafe extern "C" fn read<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
-    // SAFETY: as for `run`.
-    let io = unsafe { &mut *(*shared).io };
-    let mut cell = C::default().plus(value);
-    match io.read(&mut cell) {
-        Ok(()) => u64::from(cell.times(1)) + 1,
-        Err(stop) => {
-            *io.stop = Some(stop);
-            0
+native! {
+    /// Runs a loop that divides all at once. Every cell that it gets to is on the
+    /// tape, and the first one isn't 0. Returns 0 if that's not possible.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    unsafe fn divide<C: Cell>(cell: *mut C, copies: u32, rest: u32, least: u32) -> u64 {
+        let division = Division {
+            copies: copies != 0,
+            rest: rest as u8,
+            least: least as u8,
+        };
+        // SAFETY: the draft has checked that.
+        let cells = unsafe { std::slice::from_raw_parts_mut(cell, division.reach() + 1) };
+        super::divide(cells, division).into()
+    }
+}
+
+native! {
+    /// Runs what's left of a loop whose cell isn't 0. Returns 1 if the draft has to
+    /// run the next round, and nothing if the steps have to take over.
+    unsafe fn round<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, nest: u32) -> *mut C {
+        // SAFETY: as for `run`, this time thanks to `Draft::run`.
+        unsafe {
+            let shared = &mut *shared;
+            let (all, (cells, len)) = (&*shared.all, shared.tape);
+            let at = place(pointer, cells) as usize;
+            let tape = std::slice::from_raw_parts_mut(cells, len);
+            match all[nest as usize].round(all, tape, at, shared) {
+                None => std::ptr::without_provenance_mut(1),
+                Some(LEFT) => std::ptr::null_mut(),
+                Some(at) if at + shared.last >= len => {
+                    shared.pointer = at;
+                    shared.step = shared.program.nests[nest as usize].end + 1;
+                    std::ptr::null_mut()
+                }
+                Some(at) => cells.add(at),
+            }
         }
     }
 }
 
-/// Notes where the steps go on.
-unsafe extern "C" fn leave<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, exit: u32) -> *mut C {
-    // SAFETY: as for `run`.
-    unsafe {
-        let shared = &mut *shared;
-        let (all, (cells, len)) = (&*shared.all, shared.tape);
-        let (exit, nest) = shared.learned.jit.exits[exit as usize];
-        let mut at = place(pointer, cells) - exit.back as isize;
-        let mut step = exit.step;
-        if let Some(search) = exit.search
-            && at as usize >= len
-        {
-            // The steps have to see for themselves that it ends here.
-            at -= search.by as isize;
-            let last = cells.offset(at);
-            *last = (*last).plus(search.plus.wrapping_neg());
-            at -= search.back as isize;
-            step = search.step;
-        }
-        shared.pointer = at as usize;
-        shared.step = step as usize;
-        if let Some(new) = exit.new {
-            let start = shared.program.nests[new as usize].start;
-            let ahead = shared.program.steps[start].by as isize;
-            let ahead = if shared.step == start { ahead } else { 0 };
-            let pointer = shared.pointer.wrapping_add_signed(ahead);
-            explore(shared, new as usize, pointer);
-            all[nest].found_new(&all[new as usize], all, shared);
+native! {
+    /// Prints a byte that there's no room for. Returns nothing if the program has to
+    /// stop, and otherwise anything.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    unsafe fn print<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
+        // SAFETY: as for `run`.
+        let io = unsafe { &mut *(*shared).io };
+        match io.print(value as u8) {
+            Ok(()) => 1,
+            Err(stop) => {
+                *io.stop = Some(stop);
+                0
+            }
         }
     }
-    std::ptr::null_mut()
+}
+
+native! {
+    /// Reads a byte into a cell that has this value. Returns one more than its next
+    /// value, or nothing if the program has to stop.
+    #[cfg_attr(apple_silicon, unsafe(link_section = "__TEXT,__draft,regular,pure_instructions"))]
+    unsafe fn read<C: Cell>(shared: *mut Shared<C>, value: u32) -> u64 {
+        // SAFETY: as for `run`.
+        let io = unsafe { &mut *(*shared).io };
+        let mut cell = C::default().plus(value);
+        match io.read(&mut cell) {
+            Ok(()) => u64::from(cell.times(1)) + 1,
+            Err(stop) => {
+                *io.stop = Some(stop);
+                0
+            }
+        }
+    }
+}
+
+native! {
+    /// Notes where the steps go on.
+    unsafe fn leave<C: Cell>(shared: *mut Shared<C>, pointer: *mut C, exit: u32) -> *mut C {
+        // SAFETY: as for `run`.
+        unsafe {
+            let shared = &mut *shared;
+            let (all, (cells, len)) = (&*shared.all, shared.tape);
+            let (exit, nest) = shared.learned.jit.exits[exit as usize];
+            let mut at = place(pointer, cells) - exit.back as isize;
+            let mut step = exit.step;
+            if let Some(search) = exit.search
+                && at as usize >= len
+            {
+                // The steps have to see for themselves that it ends here.
+                at -= search.by as isize;
+                let last = cells.offset(at);
+                *last = (*last).plus(search.plus.wrapping_neg());
+                at -= search.back as isize;
+                step = search.step;
+            }
+            shared.pointer = at as usize;
+            shared.step = step as usize;
+            if let Some(new) = exit.new {
+                let start = shared.program.nests[new as usize].start;
+                let ahead = shared.program.steps[start].by as isize;
+                let ahead = if shared.step == start { ahead } else { 0 };
+                let pointer = shared.pointer.wrapping_add_signed(ahead);
+                explore(shared, new as usize, pointer);
+                all[nest].found_new(&all[new as usize], all, shared);
+            }
+        }
+        std::ptr::null_mut()
+    }
 }
 
 #[cfg(test)]
