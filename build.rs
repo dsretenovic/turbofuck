@@ -19,6 +19,8 @@ fn main() {
         && target("POINTER_WIDTH") == "64";
     let supported = match os.as_str() {
         "macos" | "linux" => known,
+        // Another thread looks at what a program prints there. ARM's machine code
+        // would have to store where the next byte goes with `stlr`.
         "windows" => known && arch == "x86_64",
         _ => false,
     };

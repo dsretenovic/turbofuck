@@ -358,17 +358,24 @@ fn closed_input_and_output_are_empty_and_ignored() {
     assert_eq!(run("<tests/fixtures/copy.bf >&-"), b"");
 }
 
-/// A program can compute for hours after it has printed something. This one
-/// prints more lines than go out one by one, and then it never ends.
+/// A program can compute for hours after it has printed something. This one never
+/// ends.
 #[test]
 fn what_a_program_prints_arrives_while_it_goes_on() {
     let program = folder("what_a_program_prints_arrives_while_it_goes_on").join("program.bf");
     let (feed, letter, lines) = ("+".repeat(10), "+".repeat(121), ">.<.".repeat(40));
-    // Whole lines, and only a part of one.
-    for (print, expected) in [(&*lines, "y\n".repeat(40)), (">.<", "y".into())] {
+    // It changes a cell on its way and changes it back, 65,535 times.
+    let work = "-[>[>]<+[<]>[>]<-[<]>-]".repeat(20);
+    let after_work = format!(">.>>>>+>+>+<<<{work}<<<.<");
+    // Whole lines, only a part of one, and a byte when none has come for a while.
+    for (print, expected) in [
+        (&*lines, "y\n".repeat(40)),
+        (">.<", "y".into()),
+        (&*after_work, "yy".into()),
+    ] {
         fs::write(&program, format!("{feed}>{letter}<{print}[]")).unwrap();
         for option in ["--no-color", "--no-jit"] {
-            let mut child = command(&[option, program.to_str().unwrap()])
+            let mut child = command(&["--cell-bits", "16", option, program.to_str().unwrap()])
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .spawn()
@@ -388,7 +395,7 @@ fn what_a_program_prints_arrives_while_it_goes_on() {
     }
 }
 
-/// More lines than go out one by one, and a last one without an end.
+/// Many lines, and a last one without an end.
 #[test]
 fn many_short_lines_arrive_in_order() {
     let bytes: Vec<u8> = (0..5000)

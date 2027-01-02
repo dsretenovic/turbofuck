@@ -7,28 +7,21 @@ use std::io::{self, IsTerminal, Read, Write};
 
 use crate::machine::Output;
 
-// Setting a timer takes numbers and a layout that depend on the system, so
-// systems that turbofuck isn't released for get the thread too.
-#[cfg(all(
-    any(target_os = "linux", target_os = "macos"),
-    any(target_arch = "aarch64", target_arch = "x86_64")
-))]
-#[path = "console/timer.rs"]
 mod blocks;
-#[cfg(not(all(
-    any(target_os = "linux", target_os = "macos"),
-    any(target_arch = "aarch64", target_arch = "x86_64")
-)))]
-#[path = "console/worker.rs"]
-mod blocks;
-/// Whether every byte goes out on time, even in the middle of a line.
-const TIMED: bool = cfg!(all(
-    any(target_os = "linux", target_os = "macos"),
-    any(target_arch = "aarch64", target_arch = "x86_64")
-));
-/// The version for other systems, so its tests run on these as well.
-#[cfg(all(test, unix))]
-mod worker;
+// Setting a timer takes numbers and a layout that depend on the system, so systems
+// that turbofuck isn't released for get a thread instead, and so does Windows. Unit
+// tests try the thread on every system.
+#[cfg_attr(
+    any(
+        test,
+        not(all(
+            any(target_os = "linux", target_os = "macos"),
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ))
+    ),
+    path = "console/worker.rs"
+)]
+mod timer;
 
 use blocks::Blocks;
 
@@ -48,13 +41,13 @@ pub fn input() -> Box<dyn Read> {
 #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
 pub fn output() -> Box<dyn Output> {
     let stdout = stdout();
-    if TIMED || !stdout.is_terminal() {
-        Box::new(Blocks::new(stdout))
-    } else if cfg!(windows) {
+    Box::new(Blocks::new(if cfg!(windows) && stdout.is_terminal() {
         Box::new(Text::new(Immediate(stdout)))
+    } else if cfg!(unix) {
+        Box::new(stdout)
     } else {
         Box::new(Immediate(stdout))
-    }
+    }))
 }
 
 #[cfg(not(unix))]
@@ -93,10 +86,10 @@ impl Standard {
 
     /// Whoever started turbofuck may have closed it. The standard library then
     /// reads nothing and drops what's written, and so does this.
-    fn unless_closed(result: io::Result<usize>, count: usize) -> io::Result<usize> {
+    fn unless_closed<T>(result: io::Result<T>, otherwise: T) -> io::Result<T> {
         const CLOSED: i32 = 9;
         match result {
-            Err(error) if error.raw_os_error() == Some(CLOSED) => Ok(count),
+            Err(error) if error.raw_os_error() == Some(CLOSED) => Ok(otherwise),
             result => result,
         }
     }
@@ -115,15 +108,19 @@ impl Write for Standard {
         Self::unless_closed(self.0.write(bytes), bytes.len())
     }
 
+    #[cfg_attr(sections, unsafe(link_section = env!("START_SECTION")))]
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        Self::unless_closed(self.0.write_all(bytes), ())
+    }
+
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
 }
 
-/// Shows every write at once. Some programs take minutes over a line.
+/// Passes every write on at once. Without this, the standard library would keep the
+/// start of a line for later.
 struct Immediate<W>(W);
-
-impl<W: Write> Output for Immediate<W> {}
 
 impl<W: Write> Write for Immediate<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -174,8 +171,6 @@ impl<W> Text<W> {
         Self { console, partial }
     }
 }
-
-impl<W: Write> Output for Text<W> {}
 
 impl<W: Write> Write for Text<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

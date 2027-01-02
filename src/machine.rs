@@ -6,7 +6,7 @@ use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::ptr;
 use std::sync::atomic::AtomicPtr;
-use std::sync::atomic::Ordering::{Relaxed, Release};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
 use crate::program::nest::Nest;
 use crate::program::{Action, Division, Patience, Program, Step, Transfer};
@@ -115,9 +115,9 @@ impl Room {
         }
     }
 
-    /// Where the next byte goes.
+    /// Where the next byte goes. All bytes before that are there.
     pub fn next(&self) -> *mut u8 {
-        self.next.load(Relaxed)
+        self.next.load(Acquire)
     }
 
     /// Lets the next bytes go here.
@@ -130,15 +130,21 @@ impl Room {
         self.end.store(end, Relaxed);
     }
 
-    /// Takes away what's left. The next byte is written with a call then.
+    /// Takes away what's left. Each byte is written with a call then, except for
+    /// those that are already on their way.
     pub fn close(&self) {
         self.end.store(ptr::null_mut(), Relaxed);
     }
 
+    /// Whether nobody has taken the room away.
+    pub fn is_open(&self) -> bool {
+        !self.end.load(Relaxed).is_null()
+    }
+
     /// Adds a byte, or says that there's no room.
     #[inline]
-    fn put(&self, byte: u8) -> bool {
-        let next = self.next();
+    pub(crate) fn put(&self, byte: u8) -> bool {
+        let next = self.next.load(Relaxed);
         if next >= self.end.load(Relaxed) {
             return false;
         }
